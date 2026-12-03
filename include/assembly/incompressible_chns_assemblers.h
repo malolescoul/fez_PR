@@ -326,10 +326,13 @@ namespace Assembly
           if (sd.face_at_boundary[f])
             for (unsigned q = 0; q < sd.n_faces_q_points; ++q)
             {
-              const auto traction =
-                CHNSSurfaceTension::stress(sd.face_tracer_gradients[f][q],
-                                           sd.surface_tension) *
-                sd.face_normals_moving[f][q];
+              const auto traction = CHNSSurfaceTension::stress(
+                                      sd.face_tracer_gradients[f][q],
+                                      sd.surface_tension,
+                                      CHNSSurfaceTension::weight(
+                                        sd.face_tracer_values[f][q],
+                                        sd.laplace_beltrami_weight_exponent)) *
+                                    sd.face_normals_moving[f][q];
               for (unsigned i = 0; i < sd.dofs_per_cell; ++i)
                 rhs(i) += (sd.phi_u_face[f][q][i] * traction) *
                           sd.face_JxW_moving[f][q];
@@ -344,9 +347,14 @@ namespace Assembly
           if (sd.face_at_boundary[f])
             for (unsigned q = 0; q < sd.n_faces_q_points; ++q)
             {
-              const auto &g = sd.face_tracer_gradients[f][q];
-              const auto &n = sd.face_normals_moving[f][q];
-              const auto  T = CHNSSurfaceTension::stress(g, sd.surface_tension);
+              const auto        &g     = sd.face_tracer_gradients[f][q];
+              const auto        &n     = sd.face_normals_moving[f][q];
+              const double       phi_f = sd.face_tracer_values[f][q];
+              const unsigned int m     = sd.laplace_beltrami_weight_exponent;
+              const double       c     = CHNSSurfaceTension::weight(phi_f, m);
+              const double dc = CHNSSurfaceTension::weight_derivative(phi_f, m);
+              const auto   T =
+                CHNSSurfaceTension::stress(g, sd.surface_tension, c);
               for (unsigned j = 0; j < sd.dofs_per_cell; ++j)
               {
                 auto           dg = sd.grad_shape_phi_face[f][q][j];
@@ -359,12 +367,14 @@ namespace Assembly
                   dg -= transpose(G) * g;
                   dn_measure = trace(G) * n - transpose(G) * n;
                 }
-                const auto dt =
-                  CHNSSurfaceTension::stress_variation(g,
-                                                       dg,
-                                                       sd.surface_tension) *
-                    n +
-                  T * dn_measure;
+                const auto dt = CHNSSurfaceTension::stress_variation(
+                                  g,
+                                  dg,
+                                  sd.surface_tension,
+                                  c,
+                                  dc * sd.shape_phi_face[f][q][j]) *
+                                  n +
+                                T * dn_measure;
                 for (unsigned i = 0; i < sd.dofs_per_cell; ++i)
                   matrix(i, j) -=
                     (sd.phi_u_face[f][q][i] * dt) * sd.face_JxW_moving[f][q];

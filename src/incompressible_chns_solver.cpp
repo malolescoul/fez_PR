@@ -337,10 +337,12 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::MMSSourceTerm::
   if (cahn_hilliard_param.surface_tension_representation ==
       Parameters::CahnHilliard<
         dim>::SurfaceTensionRepresentation::laplace_beltrami)
-    capillary_residual =
-      -CHNSSurfaceTension::force(grad_phi,
-                                 Tensor<2, dim>(mms.exact_tracer->hessian(p)),
-                                 cahn_hilliard_param.surface_tension);
+    capillary_residual = -CHNSSurfaceTension::force(
+      grad_phi,
+      Tensor<2, dim>(mms.exact_tracer->hessian(p)),
+      cahn_hilliard_param.surface_tension,
+      CHNSSurfaceTension::weight(
+        phi, cahn_hilliard_param.laplace_beltrami_weight_exponent));
   // Navier-Stokes momentum (velocity) source term
   Tensor<1, dim> f =
     -(rho * (dudt_eulerian + uDotGradu - body_force) + J_flux * grad_u +

@@ -1459,10 +1459,16 @@ namespace NavierStokesScratch
               {
                 (*active_fe_face_values)[tracer].get_function_gradients(
                   current_solution, face_tracer_gradients[i_face]);
+                (*active_fe_face_values)[tracer].get_function_values(
+                  current_solution, face_tracer_values[i_face]);
                 for (unsigned int q = 0; q < n_faces_q_points; ++q)
                   for (unsigned int k = 0; k < dofs_per_cell; ++k)
+                  {
                     grad_shape_phi_face[i_face][q][k] =
                       (*active_fe_face_values)[tracer].gradient(k, q);
+                    shape_phi_face[i_face][q][k] =
+                      (*active_fe_face_values)[tracer].value(k, q);
+                  }
               }
             if constexpr (enable_compressible)
               reinit_compressible_face(i_face,
@@ -1785,9 +1791,13 @@ namespace NavierStokesScratch
     double                                                   sigma_tilde;
     std::vector<std::vector<Tensor<1, dim>>>              face_tracer_gradients;
     std::vector<std::vector<std::vector<Tensor<1, dim>>>> grad_shape_phi_face;
+    std::vector<std::vector<double>>                      face_tracer_values;
+    std::vector<std::vector<std::vector<double>>>         shape_phi_face;
     double                                                surface_tension = 0.;
-    bool   laplace_beltrami = false;
-    double diffusive_flux_factor;
+    bool laplace_beltrami = false;
+    // Exponent m of the Laplace-Beltrami weight (1 - phi^2)^m |grad(phi)|.
+    unsigned int laplace_beltrami_weight_exponent = 0;
+    double       diffusive_flux_factor;
     // Enlarged (psi) Helmholtz length scale squared (L^2, L = width factor *
     // epsilon) and the raw mu-correction factor. Only set when enlarged.
     double         psi_length_scale_sq;

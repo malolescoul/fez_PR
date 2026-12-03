@@ -42,9 +42,12 @@ namespace CHNSEnergy
              2. * s.derivative_dynamic_viscosity_wrt_tracer[q] *
                (s.present_velocity_sym_gradients[q] * s.tracer_gradients[q]);
     if (s.laplace_beltrami)
-      R -= CHNSSurfaceTension::force(s.tracer_gradients[q],
-                                     s.tracer_hessians[q],
-                                     s.surface_tension);
+      R -= CHNSSurfaceTension::force(
+        s.tracer_gradients[q],
+        s.tracer_hessians[q],
+        s.surface_tension,
+        CHNSSurfaceTension::weight(s.tracer_values[q],
+                                   s.laplace_beltrami_weight_exponent));
     return R;
   }
 

@@ -620,13 +620,14 @@ void PostProcessingHandler<dim>::compute_surface_tension_force(
     geometric_force =
       std::make_unique<CHNSSurfaceTension::WeakForceProjection<dim>>(
         dofs.get_triangulation());
-    const auto result =
-      geometric_force->compute(dofs,
-                               mapping,
-                               quadrature,
-                               solution,
-                               ordering.phi_lower,
-                               cahn_hilliard_param.surface_tension);
+    const auto result = geometric_force->compute(
+      dofs,
+      mapping,
+      quadrature,
+      solution,
+      ordering.phi_lower,
+      cahn_hilliard_param.surface_tension,
+      cahn_hilliard_param.laplace_beltrami_weight_exponent);
     process_surface_tension_force(result.first, result.second, time);
     return;
   }
@@ -759,12 +760,14 @@ void PostProcessingHandler<dim>::output_fields(const Mapping<dim> &mapping,
     geometric_force =
       std::make_unique<CHNSSurfaceTension::WeakForceProjection<dim>>(
         dof_handler->get_triangulation());
-    geometric_force->compute(*dof_handler,
-                             mapping,
-                             *q,
-                             solution,
-                             ordering.phi_lower,
-                             cahn_hilliard_param.surface_tension);
+    geometric_force->compute(
+      *dof_handler,
+      mapping,
+      *q,
+      solution,
+      ordering.phi_lower,
+      cahn_hilliard_param.surface_tension,
+      cahn_hilliard_param.laplace_beltrami_weight_exponent);
   }
   // Export fields in volume
   if (should_output_volume_fields(time_handler))

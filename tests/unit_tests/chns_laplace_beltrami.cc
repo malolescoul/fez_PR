@@ -93,9 +93,73 @@ void check()
   }
   deallog << dim << "D linear-weight stress and derivatives OK" << std::endl;
 }
+
+// Weight c = 2 f_m(phi) of the Laplace-Beltrami stress: normalization, phase
+// derivative, and the weighted stress and force derivatives in (g, H, phi).
+template <int dim>
+void check_weight()
+{
+  using namespace CHNSSurfaceTension;
+  Tensor<1, dim> g, dg;
+  Tensor<2, dim> H, dH;
+  for (unsigned i = 0; i < dim; ++i)
+  {
+    g[i]  = 0.6 + 0.3 * i;
+    dg[i] = 0.2 - 0.3 * i;
+    for (unsigned j = 0; j < dim; ++j)
+    {
+      H[i][j]  = 0.2 + 0.1 * (i + j);
+      dH[i][j] = 0.4 - 0.2 * (i + j);
+    }
+  }
+  const double sigma = 0.072, h = 1e-6, phi = 0.3, dphi = 0.7;
+  for (unsigned int m = 0; m <= 3; ++m)
+  {
+    // int_{-1}^{1} f_m = 1, with f_m = c/2.
+    double       integral = 0.;
+    const double ds       = 2. / 20000.;
+    for (unsigned k = 0; k < 20000; ++k)
+      integral += 0.5 * weight(-1. + (k + 0.5) * ds, m) * ds;
+    AssertThrow(std::abs(integral - 1.) < 1e-8, ExcInternalError());
+    const double c  = weight(phi, m);
+    const double dc = weight_derivative(phi, m) * dphi;
+    AssertThrow(std::abs(
+                  dc - (weight(phi + h * dphi, m) - weight(phi - h * dphi, m)) /
+                         (2 * h)) < 1e-8,
+                ExcInternalError());
+    AssertThrow((stress_variation(g, dg, sigma, c, dc) -
+                 (stress(g + h * dg, sigma, weight(phi + h * dphi, m)) -
+                  stress(g - h * dg, sigma, weight(phi - h * dphi, m))) /
+                   (2 * h))
+                    .norm() < 1e-9,
+                ExcInternalError());
+    AssertThrow(
+      (force_variation(g, H, dg, dH, sigma, c, dc) -
+       (force(g + h * dg, H + h * dH, sigma, weight(phi + h * dphi, m)) -
+        force(g - h * dg, H - h * dH, sigma, weight(phi - h * dphi, m))) /
+         (2 * h))
+          .norm() < 1e-9,
+      ExcInternalError());
+  }
+  // m = 1 equals the quadratic weight (3 sqrt(2)/4) eps |grad(phi)|^2 on the
+  // tanh profile phi = tanh(s / (sqrt(2) eps)).
+  const double eps = 0.02;
+  for (const double s : {-0.05, -0.01, 0., 0.03})
+  {
+    const double p    = std::tanh(s / (std::sqrt(2.) * eps));
+    const double grad = (1. - p * p) / (std::sqrt(2.) * eps);
+    AssertThrow(std::abs(0.5 * weight(p, 1) * grad -
+                         0.75 * std::sqrt(2.) * eps * grad * grad) <
+                  1e-12 * grad,
+                ExcInternalError());
+  }
+  deallog << dim << "D weighted stress and derivatives OK" << std::endl;
+}
 int main()
 {
   initlog();
   check<2>();
   check<3>();
+  check_weight<2>();
+  check_weight<3>();
 }

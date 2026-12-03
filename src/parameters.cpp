@@ -1760,7 +1760,16 @@ namespace Parameters
                         "korteweg",
                         Patterns::Selection("korteweg|laplace beltrami"),
                         "Capillary coupling: Korteweg or weak Laplace-Beltrami "
-                        "with the exact linear weight |grad(phi)|/2.");
+                        "with the weight set by 'laplace beltrami weight "
+                        "exponent'.");
+      prm.declare_entry(
+        "laplace beltrami weight exponent",
+        "0",
+        Patterns::Integer(0),
+        "Exponent m of the Laplace-Beltrami weight (1 - phi^2)^m |grad(phi)|, "
+        "normalized to integrate to 1 across the interface: 0 is the linear "
+        "weight |grad(phi)|/2, 1 equals the quadratic weight on the tanh "
+        "profile and concentrates the force near phi = 0.");
       prm.declare_entry("surface tension",
                         "1.",
                         Patterns::Double(),
@@ -1924,6 +1933,8 @@ namespace Parameters
         prm.get("surface tension representation") == "laplace beltrami" ?
           SurfaceTensionRepresentation::laplace_beltrami :
           SurfaceTensionRepresentation::korteweg;
+      laplace_beltrami_weight_exponent =
+        prm.get_integer("laplace beltrami weight exponent");
       surface_tension     = prm.get_double("surface tension");
       epsilon_interface   = prm.get_double("interface thickness");
       with_tracer_limiter = prm.get_bool("enable tracer limiter");

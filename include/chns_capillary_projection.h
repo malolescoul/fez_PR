@@ -34,7 +34,8 @@ namespace CHNSSurfaceTension
             const Quadrature<dim> &quadrature,
             const VectorType      &solution,
             const unsigned int     phase_component,
-            const double           sigma)
+            const double           sigma,
+            const unsigned int     weight_exponent = 0)
     {
       dofs.clear();
       const bool simplex = source.get_fe().reference_cell().is_simplex();
@@ -54,8 +55,11 @@ namespace CHNSSurfaceTension
       mass.reinit(owned, comm);
       result.reinit(owned, comm);
       field.reinit(owned, relevant, comm);
-      FEValues<dim> src(mapping, source.get_fe(), quadrature, update_gradients);
-      FEValues<dim> dst(mapping,
+      FEValues<dim>                        src(mapping,
+                        source.get_fe(),
+                        quadrature,
+                        update_values | update_gradients);
+      FEValues<dim>                        dst(mapping,
                         *fe,
                         quadrature,
                         update_values | update_gradients | update_JxW_values);
@@ -65,8 +69,11 @@ namespace CHNSSurfaceTension
         fq = std::make_unique<QGaussSimplex<dim - 1>>(order);
       else
         fq = std::make_unique<QGauss<dim - 1>>(order);
-      FEFaceValues<dim> sf(mapping, source.get_fe(), *fq, update_gradients);
-      FEFaceValues<dim> df(mapping,
+      FEFaceValues<dim>                sf(mapping,
+                           source.get_fe(),
+                           *fq,
+                           update_values | update_gradients);
+      FEFaceValues<dim>                df(mapping,
                            *fe,
                            *fq,
                            update_values | update_normal_vectors |
@@ -75,6 +82,8 @@ namespace CHNSSurfaceTension
       const FEValuesExtractors::Vector vector(0);
       std::vector<Tensor<1, dim>>      gradients(quadrature.size()),
         face_gradients(fq->size());
+      std::vector<double> values_phi(quadrature.size()),
+        face_values_phi(fq->size());
       Vector<double> local_rhs(fe->n_dofs_per_cell()),
         local_mass(fe->n_dofs_per_cell());
       std::vector<types::global_dof_index> indices(fe->n_dofs_per_cell());
@@ -86,11 +95,14 @@ namespace CHNSSurfaceTension
           src.reinit(scell);
           dst.reinit(cell);
           src[phase].get_function_gradients(solution, gradients);
+          src[phase].get_function_values(solution, values_phi);
           local_rhs  = 0.;
           local_mass = 0.;
           for (unsigned q = 0; q < quadrature.size(); ++q)
           {
-            const auto T = stress(gradients[q], sigma);
+            const auto T = stress(gradients[q],
+                                  sigma,
+                                  weight(values_phi[q], weight_exponent));
             for (unsigned i = 0; i < fe->n_dofs_per_cell(); ++i)
             {
               const unsigned c = fe->system_to_component_index(i).first;
@@ -105,10 +117,14 @@ namespace CHNSSurfaceTension
               sf.reinit(scell, f);
               df.reinit(cell, f);
               sf[phase].get_function_gradients(solution, face_gradients);
+              sf[phase].get_function_values(solution, face_values_phi);
               for (unsigned q = 0; q < fq->size(); ++q)
               {
                 const auto traction =
-                  stress(face_gradients[q], sigma) * df.normal_vector(q);
+                  stress(face_gradients[q],
+                         sigma,
+                         weight(face_values_phi[q], weight_exponent)) *
+                  df.normal_vector(q);
                 local_force += traction * df.JxW(q);
                 for (unsigned i = 0; i < fe->n_dofs_per_cell(); ++i)
                   local_rhs(i) +=

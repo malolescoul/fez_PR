@@ -427,7 +427,8 @@ namespace NavierStokesScratch
     laplace_beltrami   = ch.surface_tension_representation ==
                        Parameters::CahnHilliard<
                          dim>::SurfaceTensionRepresentation::laplace_beltrami;
-    diffusive_flux_factor = 0.5 * (density1 - density0);
+    laplace_beltrami_weight_exponent = ch.laplace_beltrami_weight_exponent;
+    diffusive_flux_factor            = 0.5 * (density1 - density0);
     using MobilityModel = typename Parameters::CahnHilliard<dim>::MobilityModel;
     variable_mobility   = ch.mobility_model != MobilityModel::constant;
     adaptive_mobility   = CahnHilliard::is_adaptive_mobility_model(ch);
@@ -672,6 +673,12 @@ namespace NavierStokesScratch
           n_faces,
           std::vector<std::vector<Tensor<1, dim>>>(
             n_faces_q_points, std::vector<Tensor<1, dim>>(max_dofs_per_cell)));
+        face_tracer_values.resize(n_faces,
+                                  std::vector<double>(n_faces_q_points));
+        shape_phi_face.resize(n_faces,
+                              std::vector<std::vector<double>>(
+                                n_faces_q_points,
+                                std::vector<double>(max_dofs_per_cell)));
       }
 
 

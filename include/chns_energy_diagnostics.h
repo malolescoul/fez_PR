@@ -66,8 +66,13 @@ namespace CHNSEnergy
         mu * (a * gp) + phi * (u * gm);
       if (s.laplace_beltrami)
         v[I::TransportPower] +=
-          scalar_product(CHNSSurfaceTension::stress(gp, s.surface_tension),
-                         s.present_velocity_gradients[q]) -
+          scalar_product(
+            CHNSSurfaceTension::stress(
+              gp,
+              s.surface_tension,
+              CHNSSurfaceTension::weight(s.tracer_values[q],
+                                         s.laplace_beltrami_weight_exponent)),
+            s.present_velocity_gradients[q]) -
           phi * (u * gm);
       if (s.enable_stabilization)
       {

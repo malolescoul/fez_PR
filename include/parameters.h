@@ -882,11 +882,14 @@ namespace Parameters
     };
     SurfaceTensionRepresentation surface_tension_representation =
       SurfaceTensionRepresentation::korteweg;
-    double surface_tension;
-    double epsilon_interface;
-    bool   with_tracer_limiter;
-    bool   enable_profile_correction   = false;
-    double profile_correction_strength = 0.6;
+    // Exponent m of the Laplace-Beltrami weight f_m(phi) |grad(phi)|,
+    // f_m = (1 - phi^2)^m / int_{-1}^{1} (1 - phi^2)^m.
+    unsigned int laplace_beltrami_weight_exponent = 0;
+    double       surface_tension;
+    double       epsilon_interface;
+    bool         with_tracer_limiter;
+    bool         enable_profile_correction   = false;
+    double       profile_correction_strength = 0.6;
     // Direction of the correction flux from the previous time step.
     bool profile_correction_frozen_normal = false;
     // Local scaling of the strength by the normal strain of the flow.

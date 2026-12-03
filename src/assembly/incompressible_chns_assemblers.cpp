@@ -145,8 +145,11 @@ namespace Assembly
               2. * eta * scalar_product(sym_grad_phi_u[i], sym_grad_u);
             if (sd.laplace_beltrami)
               local_rhs_i -=
-                scalar_product(CHNSSurfaceTension::stress(grad_phi,
-                                                          sd.surface_tension),
+                scalar_product(CHNSSurfaceTension::stress(
+                                 grad_phi,
+                                 sd.surface_tension,
+                                 CHNSSurfaceTension::weight(
+                                   phi, sd.laplace_beltrami_weight_exponent)),
                                grad_phi_u[i]);
 
             if constexpr (BaseType::with_stabilization)
@@ -515,11 +518,17 @@ namespace Assembly
                 additional_momentum_variation[j];
             if (sd.laplace_beltrami)
               strong_residual_momentum_variation[j] -=
-                CHNSSurfaceTension::force_variation(grad_phi,
-                                                    sd.tracer_hessians[q],
-                                                    grad_phi_phi[j],
-                                                    sd.hessian_shape_phi[q][j],
-                                                    sd.surface_tension);
+                CHNSSurfaceTension::force_variation(
+                  grad_phi,
+                  sd.tracer_hessians[q],
+                  grad_phi_phi[j],
+                  sd.hessian_shape_phi[q][j],
+                  sd.surface_tension,
+                  CHNSSurfaceTension::weight(
+                    phi, sd.laplace_beltrami_weight_exponent),
+                  CHNSSurfaceTension::weight_derivative(
+                    phi, sd.laplace_beltrami_weight_exponent) *
+                    phi_phi[j]);
           }
 
           if constexpr (BaseType::with_tracer_stabilization)
@@ -720,12 +729,14 @@ namespace Assembly
                      grad_u * dcorrection_x.flux);
                 auto dcapillary_dx = k * phi * dgrad_mu_dx;
                 if (sd.laplace_beltrami)
-                  dcapillary_dx -=
-                    CHNSSurfaceTension::force_variation(grad_phi,
-                                                        sd.tracer_hessians[q],
-                                                        dgrad_phi_dx,
-                                                        dhess_phi_x,
-                                                        sd.surface_tension);
+                  dcapillary_dx -= CHNSSurfaceTension::force_variation(
+                    grad_phi,
+                    sd.tracer_hessians[q],
+                    dgrad_phi_dx,
+                    dhess_phi_x,
+                    sd.surface_tension,
+                    CHNSSurfaceTension::weight(
+                      phi, sd.laplace_beltrami_weight_exponent));
 
                 strong_residual_momentum_x_variation[j] =
                   rho * (dgrad_u_dx * u_conv + grad_u * du_conv_dx) +
@@ -856,11 +867,17 @@ namespace Assembly
               else if (j_is_mu)
                 local_matrix_ij += phi_u_i * to_mult_by_phi_u_i_potential[j];
               if (sd.laplace_beltrami && j_is_phi)
-                local_matrix_ij += scalar_product(
-                  CHNSSurfaceTension::stress_variation(grad_phi,
-                                                       grad_phi_phi[j],
-                                                       sd.surface_tension),
-                  grad_phi_u_i);
+                local_matrix_ij +=
+                  scalar_product(CHNSSurfaceTension::stress_variation(
+                                   grad_phi,
+                                   grad_phi_phi[j],
+                                   sd.surface_tension,
+                                   CHNSSurfaceTension::weight(
+                                     phi, sd.laplace_beltrami_weight_exponent),
+                                   CHNSSurfaceTension::weight_derivative(
+                                     phi, sd.laplace_beltrami_weight_exponent) *
+                                     phi_phi_j),
+                                 grad_phi_u_i);
               if (additional_flux && !j_is_x)
                 local_matrix_ij += phi_u_i * additional_momentum_variation[j];
 
@@ -881,13 +898,19 @@ namespace Assembly
                   if (sd.laplace_beltrami)
                   {
                     const auto &G = sd.grad_phi_x_moving[q][j];
-                    const auto  T =
-                      CHNSSurfaceTension::stress(grad_phi, sd.surface_tension);
+                    const auto  T = CHNSSurfaceTension::stress(
+                      grad_phi,
+                      sd.surface_tension,
+                      CHNSSurfaceTension::weight(
+                        phi, sd.laplace_beltrami_weight_exponent));
                     local_matrix_ij +=
                       scalar_product(CHNSSurfaceTension::stress_variation(
                                        grad_phi,
                                        -(transpose(G) * grad_phi),
-                                       sd.surface_tension) +
+                                       sd.surface_tension,
+                                       CHNSSurfaceTension::weight(
+                                         phi,
+                                         sd.laplace_beltrami_weight_exponent)) +
                                        trace(G) * T - T * transpose(G),
                                      grad_phi_u_i);
                   }
