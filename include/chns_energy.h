@@ -32,7 +32,7 @@ namespace CHNSEnergy
       a -= s.present_mesh_velocity_values[q];
     const double rho = s.density[q];
     auto         R   = rho * (s.present_velocity_time_derivatives[q] +
-                    s.present_velocity_gradients[q] * a - s.body_force) +
+                    s.present_velocity_gradients[q] * a - s.body_forces[q]) +
              s.diffusive_flux[q] +
              (s.laplace_beltrami ? 0. : 1.) * s.tracer_values[q] *
                s.potential_gradients[q] +

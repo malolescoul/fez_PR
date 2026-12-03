@@ -437,7 +437,11 @@ namespace NavierStokesScratch
     mobility_scaling  = CahnHilliard::get_adaptive_mobility_scaling(ch);
     mobility_function = CahnHilliard::get_mobility_evaluation_function(ch);
     body_force        = pp.body_force;
-    tracer_limiter    = CahnHilliard::get_limiter_function(ch);
+    body_force_function =
+      pp.constant_body_force ? nullptr : pp.body_force_function.get();
+    body_forces.assign(n_q_points, body_force);
+    body_force_gradients.assign(n_q_points, Tensor<2, dim>());
+    tracer_limiter = CahnHilliard::get_limiter_function(ch);
     if constexpr (enable_enlarged)
     {
       const double length      = ch.psi_interface_width_factor * epsilon;

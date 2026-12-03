@@ -86,7 +86,7 @@ subsection Physical properties
       set Function expression = 1
     end
   end
-  set body force = 0, -9.81
+  set body force = 0; -9.81
 end
 
 subsection Cahn Hilliard

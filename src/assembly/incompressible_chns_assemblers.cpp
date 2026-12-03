@@ -43,7 +43,6 @@ namespace Assembly
       const double k                     = sd.laplace_beltrami ? 0. : 1.;
       const double sigma_tilde_over_eps  = sd.sigma_tilde / sd.epsilon;
       const double sigma_tilde_times_eps = sd.sigma_tilde * sd.epsilon;
-      const auto  &body_force            = sd.body_force;
 
       Tensor<1, dim> strong_residual_momentum;
       double         strong_residual_tracer;
@@ -54,6 +53,7 @@ namespace Assembly
         const double JxW_moving = sd.JxW_moving[q];
         const double rho        = sd.density[q];
         const double eta        = sd.dynamic_viscosity[q];
+        const auto  &body_force = sd.body_forces[q];
 
         const auto  &dudt       = sd.present_velocity_time_derivatives[q];
         const auto  &u          = sd.present_velocity_values[q];
@@ -209,7 +209,6 @@ namespace Assembly
       const double k                     = sd.laplace_beltrami ? 0. : 1.;
       const double sigma_tilde_over_eps  = sd.sigma_tilde / sd.epsilon;
       const double sigma_tilde_times_eps = sd.sigma_tilde * sd.epsilon;
-      const auto  &body_force            = sd.body_force;
 
       std::vector<Tensor<1, dim>> to_mult_by_phi_u_i_momentum(sd.dofs_per_cell);
       std::vector<Tensor<1, dim>> to_mult_by_phi_u_i_potential(
@@ -291,6 +290,7 @@ namespace Assembly
         const double rho        = sd.density[q];
         const double eta        = sd.dynamic_viscosity[q];
         const double drhodphi   = sd.derivative_density_wrt_tracer[q];
+        const auto  &body_force = sd.body_forces[q];
         const double detadphi   = sd.derivative_dynamic_viscosity_wrt_tracer[q];
 
         const auto  &dudt       = sd.present_velocity_time_derivatives[q];
@@ -623,7 +623,8 @@ namespace Assembly
               rho * (grad_u * (-bdf_c0 * phi_x_j - G * u_conv)) -
               k * phi * transpose_G * grad_mu +
               diffusive_flux_factor * grad_u * val * grad_mu +
-              sd.diffusive_flux_factor * dM_x * (grad_u * grad_mu);
+              sd.diffusive_flux_factor * dM_x * (grad_u * grad_mu) -
+              rho * (sd.body_force_gradients[q] * phi_x_j);
             Tensor<1, dim> weak_correction_x;
             if (!sd.profile_correction_flux.empty())
             {
@@ -741,7 +742,8 @@ namespace Assembly
                 strong_residual_momentum_x_variation[j] =
                   rho * (dgrad_u_dx * u_conv + grad_u * du_conv_dx) +
                   dgrad_p_dx + ddiffusive_flux_dx + dcapillary_dx -
-                  dviscous_divergence_dx;
+                  dviscous_divergence_dx -
+                  rho * (sd.body_force_gradients[q] * phi_x_j);
 #if defined(WITH_GRADIENT_OF_SOURCE_TERMS)
                 strong_residual_momentum_x_variation[j] +=
                   (*grad_source_term_velocity) * phi_x_j;

@@ -1195,7 +1195,6 @@ namespace Parameters
   template <int dim>
   void PhysicalProperties<dim>::declare_parameters(ParameterHandler &prm)
   {
-    const std::string default_point = (dim == 2) ? "0, 0" : "0, 0, 0";
     prm.enter_subsection("Physical properties");
     {
       // Declare the fluid subsections
@@ -1219,10 +1218,13 @@ namespace Parameters
       for (unsigned int i = 0; i < max_pseudosolids; ++i)
         pseudosolids[i].declare_parameters(prm, i);
 
-      prm.declare_entry("body force",
-                        default_point,
-                        Patterns::List(Patterns::Double(), dim, dim, ","),
-                        "Body force vector (e.g., gravity acceleration)");
+      prm.declare_entry(
+        "body force",
+        dim == 2 ? "0; 0" : "0; 0; 0",
+        Patterns::Anything(),
+        "Body force acceleration (e.g., gravity), one expression of x, y, (z) "
+        "and t per component, separated by ';'. Only the CHNS solvers accept "
+        "non-constant expressions.");
     }
     prm.leave_subsection();
   }
@@ -1249,7 +1251,35 @@ namespace Parameters
       for (unsigned int i = 0; i < n_pseudosolids; ++i)
         pseudosolids[i].read_parameters(prm, i);
 
-      body_force = parse_rank_1_tensor<dim>(prm.get("body force"));
+      const std::string expression = prm.get("body force");
+      const auto components = Utilities::split_string_list(expression, ';');
+      AssertThrow(components.size() == dim,
+                  ExcMessage("The body force '" + expression + "' must have " +
+                             std::to_string(dim) +
+                             " components separated by ';'."));
+      ParameterHandler function_prm;
+      ManufacturedSolutions::ParsedFunctionSDBase<dim>::declare_parameters(
+        function_prm, dim);
+      function_prm.set("Function expression", expression);
+      body_force_function =
+        std::make_shared<ManufacturedSolutions::ParsedFunctionSDBase<dim>>(dim);
+      body_force_function->parse_parameters(function_prm);
+      constant_body_force = true;
+      for (unsigned int d = 0; d < dim; ++d)
+      {
+        std::size_t parsed = 0;
+        try
+        {
+          body_force[d] = std::stod(components[d], &parsed);
+        }
+        catch (const std::exception &)
+        {
+          parsed = 0;
+        }
+        constant_body_force &= parsed == components[d].size();
+      }
+      if (!constant_body_force)
+        body_force = Tensor<1, dim>();
     }
     prm.leave_subsection();
   }

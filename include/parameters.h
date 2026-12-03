@@ -647,12 +647,15 @@ namespace Parameters
     std::vector<PseudoSolid<dim>> pseudosolids;
 
     /**
-     * Body force vector (e.g., gravitational acceleration). In solvers where
-     * the momentum equation is divided by density (incompressible single-fluid
-     * NS), this is used directly as a kinematic acceleration. In solvers with
-     * variable density (CHNS, compressible NS), it is multiplied by the local
-     * density to obtain the volumetric force term.
+     * Body force acceleration g(x, t), one expression per component. In
+     * solvers with variable density (CHNS, compressible NS), it is multiplied
+     * by the local density to obtain the volumetric force term. Only CHNS
+     * accepts a non-constant expression: other solvers use body_force.
      */
+    std::shared_ptr<ManufacturedSolutions::ParsedFunctionSDBase<dim>>
+      body_force_function;
+    // True when every component is a number; body_force then holds the value.
+    bool           constant_body_force = true;
     Tensor<1, dim> body_force;
 
   public:
@@ -660,6 +663,8 @@ namespace Parameters
     {
       for (auto &ps : pseudosolids)
         ps.set_time(newtime);
+      if (body_force_function)
+        body_force_function->set_time(newtime);
     }
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);

@@ -33,14 +33,17 @@ namespace CHNSEnergy
     v[I::Kinetic]           = 0.5 * rho * u.norm_square();
     v[I::Bulk]              = 0.25 * well * (phi * phi - 1.) * (phi * phi - 1.);
     v[I::Gradient]          = 0.5 * gamma * gp.norm_square();
-    v[I::Gravity]           = -affine_rho * (s.body_force * point);
-    v[I::Viscous]           = 2. * s.dynamic_viscosity[q] *
+    // Potential energy of a constant body force only. A variable force need
+    // not derive from a potential: its work enters through BodyPower.
+    v[I::Gravity] =
+      s.body_force_function ? 0. : -affine_rho * (s.body_force * point);
+    v[I::Viscous] = 2. * s.dynamic_viscosity[q] *
                     scalar_product(s.present_velocity_sym_gradients[q],
                                    s.present_velocity_sym_gradients[q]);
     v[I::Diffusive] = s.get_mobility(q) * gm.norm_square();
     if (!s.profile_correction_flux.empty())
       v[I::CorrectionPower] = s.profile_correction_flux[q] * gm;
-    v[I::BodyPower] = rho * (s.body_force * u);
+    v[I::BodyPower] = rho * (s.body_forces[q] * u);
     v[I::DivergenceSquared] =
       s.present_velocity_divergence[q] * s.present_velocity_divergence[q];
     v[I::PhaseOvershootVolume] = std::abs(phi) > 1. ? 1. : 0.;

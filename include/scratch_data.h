@@ -311,6 +311,19 @@ namespace NavierStokesScratch
         fe_values[velocity].get_function_values(previous_solutions[i],
                                                 previous_velocity_values[i]);
 
+      // Variable body force acceleration and its gradient
+      if (body_force_function)
+        for (unsigned int q = 0; q < n_q_points; ++q)
+        {
+          const auto &point = fe_values.quadrature_point(q);
+          for (unsigned int d = 0; d < dim; ++d)
+          {
+            body_forces[q][d] = body_force_function->value(point, d);
+            body_force_gradients[q][d] =
+              body_force_function->gradient(point, d);
+          }
+        }
+
       // Source terms with layout u-v-(w)-p
       source_terms.vector_value_list(fe_values.get_quadrature_points(),
                                      source_term_full_moving);
@@ -1803,6 +1816,11 @@ namespace NavierStokesScratch
     double         psi_length_scale_sq;
     double         psi_mu_correction_factor;
     Tensor<1, dim> body_force;
+    // Body force acceleration and its gradient at the quadrature points. The
+    // function is set only when the body force is not constant.
+    std::vector<Tensor<1, dim>> body_forces;
+    std::vector<Tensor<2, dim>> body_force_gradients;
+    const Function<dim>        *body_force_function = nullptr;
 
     CahnHilliard::TracerLimiterFunction tracer_limiter;
 

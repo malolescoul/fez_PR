@@ -22,6 +22,10 @@ CompressibleNSSolver<dim>::CompressibleNSSolver(
   const ParameterReader<dim> &param)
   : NavierStokesSolver<dim>(param)
 {
+  AssertThrow(param.physical_properties.constant_body_force,
+              ExcMessage("The compressible Navier-Stokes solver only supports "
+                         "a constant body force: every component must be a "
+                         "number."));
   if (param.finite_elements.use_quads)
     fe = std::make_unique<FESystem<dim>>(
       FESystem<dim>(FE_Q<dim>(param.finite_elements.velocity_degree) ^
