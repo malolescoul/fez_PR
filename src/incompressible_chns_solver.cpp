@@ -101,9 +101,13 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
 {
   if (param.cahn_hilliard.enable_profile_correction)
   {
-    AssertThrow(!this->time_handler.is_steady(),
-                ExcMessage("Profile correction currently requires transient "
-                           "CHNS, CHNS-ALE or enlarged CHNS-ALE."));
+    // The frozen normal and the strain scaling read the previous time step.
+    AssertThrow(
+      !this->time_handler.is_steady() ||
+        (!param.cahn_hilliard.profile_correction_frozen_normal &&
+         !param.cahn_hilliard.enable_profile_correction_strain_scaling),
+      ExcMessage("Steady profile correction requires no frozen normal "
+                 "and no strain scaling."));
     AssertThrow(param.cahn_hilliard.epsilon_interface > 0. &&
                   param.cahn_hilliard.surface_tension > 0.,
                 ExcMessage("Profile correction requires positive interface "
