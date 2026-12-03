@@ -889,6 +889,10 @@ namespace Parameters
     double profile_correction_strength = 0.6;
     // Direction of the correction flux from the previous time step.
     bool profile_correction_frozen_normal = false;
+    // Local scaling of the strength by the normal strain of the flow.
+    bool   enable_profile_correction_strain_scaling = false;
+    double profile_correction_strain_target_iso     = 0.9999;
+    double profile_correction_strain_safety         = 2.;
 
     // Mesh forcing parameters control the source term in the pseudosolid
     // equation of CHNS-ALE. Explicit names now distinguish the two factors.

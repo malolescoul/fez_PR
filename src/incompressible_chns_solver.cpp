@@ -121,6 +121,18 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
                 ExcMessage("The manufactured source does not include the "
                            "frozen normal."));
   }
+  if (param.cahn_hilliard.enable_profile_correction_strain_scaling)
+  {
+    AssertThrow(param.cahn_hilliard.enable_profile_correction,
+                ExcMessage("The strain scaling requires the profile "
+                           "correction."));
+    AssertThrow(!with_moving_mesh,
+                ExcMessage("The strain scaling is not available on moving "
+                           "meshes yet."));
+    AssertThrow(!param.mms_param.enable,
+                ExcMessage("The manufactured source does not include the "
+                           "strain scaling."));
+  }
   if constexpr (with_enlarged)
   {
     // Enlarged ALE: same layout as the moving-mesh CHNS, with the extra psi
@@ -470,6 +482,59 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::prepare_timestep()
     source->set_profile_correction_coefficient(
       compute_profile_correction_coefficient(true));
   }
+
+  const auto &ch = this->param.cahn_hilliard;
+  if (ch.enable_profile_correction_strain_scaling)
+  {
+    // Strain held by the unscaled correction at the target iso.
+    const double epsilon = ch.epsilon_interface;
+    const double reference =
+      2. * compute_profile_correction_coefficient(false, true) *
+      CahnHilliard::profile_correction_gain(
+        ch.profile_correction_strain_target_iso,
+        epsilon,
+        ch.profile_correction_frozen_normal) /
+      (epsilon * epsilon);
+    if (!profile_correction_strain ||
+        &profile_correction_strain->get_triangulation() != this->triangulation)
+    {
+      CahnHilliard::StrainScalingParameters strain_parameters;
+      strain_parameters.target_iso = ch.profile_correction_strain_target_iso;
+      strain_parameters.safety     = ch.profile_correction_strain_safety;
+      profile_correction_strain =
+        std::make_unique<CahnHilliard::ProfileCorrectionStrainScaling<dim>>(
+          *this->triangulation, strain_parameters);
+    }
+    profile_correction_strain->set_reference(reference);
+    // Evaluated on the last accepted state, then frozen over the step and
+    // during the Newton iterations.
+    const auto stats =
+      profile_correction_strain->update(*this->dof_handler,
+                                        *this->moving_mapping,
+                                        *this->quadrature,
+                                        (*this->previous_solutions)[0],
+                                        this->ordering->phi_lower,
+                                        this->ordering->u_lower,
+                                        epsilon);
+    if (scratch_data)
+      scratch_data->profile_correction_strain = profile_correction_strain.get();
+    if (this->param.nonlinear_solver.verbosity ==
+        Parameters::Verbosity::verbose)
+      this->pcout << "Interface normal strain: max = " << stats.max_strain
+                  << ", held = " << reference
+                  << ", max strength ratio = " << stats.max_ratio << std::endl;
+  }
+}
+
+template <int dim, bool with_moving_mesh, bool with_enlarged>
+void CHNSSolver<dim, with_moving_mesh, with_enlarged>::
+  add_solver_specific_postprocessing_data()
+{
+  // The handler clears the added data only after writing: add them on output
+  // steps only, or they pile up on a fixed mesh.
+  if (profile_correction_strain &&
+      this->postproc_handler->should_output_volume_fields(this->time_handler))
+    profile_correction_strain->add_data(*this->postproc_handler);
 }
 
 template <int dim, bool with_moving_mesh, bool with_enlarged>

@@ -2,6 +2,7 @@
 #define SCRATCH_DATA_H
 
 #include <cahn_hilliard.h>
+#include <chns_profile_correction_strain.h>
 #include <components_ordering.h>
 #include <deal.II/base/quadrature.h>
 #include <deal.II/fe/fe_simplex_p.h>
@@ -1147,6 +1148,9 @@ namespace NavierStokesScratch
 
       if (param.cahn_hilliard.enable_profile_correction)
       {
+        const bool with_strain =
+          profile_correction_strain &&
+          profile_correction_strain->is_ready(n_q_points);
         const bool frozen_normal =
           param.cahn_hilliard.profile_correction_frozen_normal;
         if (frozen_normal)
@@ -1188,11 +1192,23 @@ namespace NavierStokesScratch
               hessian,
               epsilon,
               enable_tracer_stabilization);
-          profile_correction_flux[q] =
-            profile_correction_coefficient * correction.flux;
+          profile_correction_weight[q] =
+            with_strain ?
+              profile_correction_strain->ratio(active_cell_index, q) :
+              1.;
+          profile_correction_weight_gradient[q] =
+            with_strain ?
+              profile_correction_strain->ratio_gradient(active_cell_index, q) :
+              Tensor<1, dim>();
+          profile_correction_flux[q] = profile_correction_coefficient *
+                                       profile_correction_weight[q] *
+                                       correction.flux;
+          // div(r F) = r div(F) + grad(r).F for the frozen ratio r.
           if (enable_tracer_stabilization)
             profile_correction_divergence[q] =
-              profile_correction_coefficient * correction.divergence;
+              profile_correction_coefficient *
+              (profile_correction_weight[q] * correction.divergence +
+               profile_correction_weight_gradient[q] * correction.flux);
         }
       }
 
@@ -1361,8 +1377,9 @@ namespace NavierStokesScratch
        * current cell, extracted from the hp::FEValues with
        * get_present_fe_values().
        */
-      active_fe_index  = cell->active_fe_index();
-      active_fe_values = this->reinit(cell, false);
+      active_fe_index   = cell->active_fe_index();
+      active_cell_index = cell->active_cell_index();
+      active_fe_values  = this->reinit(cell, false);
       if constexpr (enable_pseudo_solid)
         active_fe_values_fixed = this->reinit(cell, true);
 
@@ -1509,6 +1526,7 @@ namespace NavierStokesScratch
 
   public:
     unsigned int active_fe_index;
+    unsigned int active_cell_index;
 
   private:
     // Non-owning pointers for active FEValues/FaceValues
@@ -1801,6 +1819,13 @@ namespace NavierStokesScratch
     double                      profile_correction_coefficient = 0.;
     std::vector<Tensor<1, dim>> profile_correction_flux;
     std::vector<double>         profile_correction_divergence;
+    // Optional strain scaling, frozen over the time step. The correction
+    // coefficient is multiplied by the ratio r; its gradient enters the
+    // divergence of the correction flux.
+    const CahnHilliard::ProfileCorrectionStrainScaling<dim>
+                               *profile_correction_strain = nullptr;
+    std::vector<double>         profile_correction_weight;
+    std::vector<Tensor<1, dim>> profile_correction_weight_gradient;
     // Normal of the correction flux from the previous time step, when frozen.
     std::vector<CahnHilliard::FrozenNormal<dim>> profile_correction_normal;
     std::vector<Tensor<1, dim>>                  previous_tracer_gradients;

@@ -1795,6 +1795,27 @@ namespace Parameters
           "along that normal plus a compression, without the tangential "
           "anti-diffusion of the implicit normal. Not available on moving "
           "meshes.");
+        prm.enter_subsection("strain scaling");
+        {
+          prm.declare_entry(
+            "enable",
+            "false",
+            Patterns::Bool(),
+            "Scale the strength locally so that the correction holds the "
+            "normal strain n.grad(u).n stretching the interface at the target "
+            "isoline. Not available on moving meshes.");
+          prm.declare_entry("target iso",
+                            "0.9999",
+                            Patterns::Double(0., 1.),
+                            "|phi| of the isoline to hold. The strain is "
+                            "measured where |phi| is below this value.");
+          prm.declare_entry("safety factor",
+                            "2",
+                            Patterns::Double(0.),
+                            "Ratio between the strain held at the target iso "
+                            "and the measured stretching.");
+        }
+        prm.leave_subsection();
       }
       prm.leave_subsection();
       // Moving-mesh forcing parameters
@@ -1912,6 +1933,13 @@ namespace Parameters
         profile_correction_strength =
           prm.get_double("profile correction strength");
         profile_correction_frozen_normal = prm.get_bool("frozen normal");
+        prm.enter_subsection("strain scaling");
+        {
+          enable_profile_correction_strain_scaling = prm.get_bool("enable");
+          profile_correction_strain_target_iso = prm.get_double("target iso");
+          profile_correction_strain_safety = prm.get_double("safety factor");
+        }
+        prm.leave_subsection();
       }
       prm.leave_subsection();
       // moving-mesh forcing parameters
