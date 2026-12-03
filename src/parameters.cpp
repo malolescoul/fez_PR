@@ -1786,6 +1786,15 @@ namespace Parameters
                           Patterns::Double(0.),
                           "Multiplier of 2*M_max*sigma_tilde/epsilon in the "
                           "profile correction flux.");
+        prm.declare_entry(
+          "frozen normal",
+          "false",
+          Patterns::Bool(),
+          "Take the direction of the profile correction flux from the phase "
+          "gradient of the previous time step. The flux is then a diffusion "
+          "along that normal plus a compression, without the tangential "
+          "anti-diffusion of the implicit normal. Not available on moving "
+          "meshes.");
       }
       prm.leave_subsection();
       // Moving-mesh forcing parameters
@@ -1902,6 +1911,7 @@ namespace Parameters
         enable_profile_correction = prm.get_bool("enable profile correction");
         profile_correction_strength =
           prm.get_double("profile correction strength");
+        profile_correction_frozen_normal = prm.get_bool("frozen normal");
       }
       prm.leave_subsection();
       // moving-mesh forcing parameters

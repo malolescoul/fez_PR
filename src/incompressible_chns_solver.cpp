@@ -109,6 +109,18 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
                 ExcMessage("Profile correction requires positive interface "
                            "thickness and surface tension."));
   }
+  if (param.cahn_hilliard.profile_correction_frozen_normal)
+  {
+    AssertThrow(param.cahn_hilliard.enable_profile_correction,
+                ExcMessage("The frozen normal requires the profile "
+                           "correction."));
+    AssertThrow(!with_moving_mesh,
+                ExcMessage("The frozen normal is not available on moving "
+                           "meshes yet."));
+    AssertThrow(!param.mms_param.enable,
+                ExcMessage("The manufactured source does not include the "
+                           "frozen normal."));
+  }
   if constexpr (with_enlarged)
   {
     // Enlarged ALE: same layout as the moving-mesh CHNS, with the extra psi
