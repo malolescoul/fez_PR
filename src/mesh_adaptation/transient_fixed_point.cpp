@@ -715,7 +715,8 @@ void TransientFixedPointData<dim>::apply_gradation_to_metrics()
 template <int dim>
 void TransientFixedPointData<dim>::adapt_meshes(
   const Vector<float> &criteria,
-  const Vector<float> &minimum_levels)
+  const Vector<float> &minimum_levels,
+  const bool           refine_only)
 {
   if (!param.mesh.adaptation.enable)
     return;
@@ -736,7 +737,9 @@ void TransientFixedPointData<dim>::adapt_meshes(
       /**
        * Adapt the triangulation with the routines from deal.II.
        */
-      this->adapt_mesh_with_dealii_routines(criteria, minimum_levels);
+      this->adapt_mesh_with_dealii_routines(criteria,
+                                            minimum_levels,
+                                            refine_only);
       break;
     }
     default:
@@ -784,7 +787,8 @@ void TransientFixedPointData<dim>::adapt_meshes_with_mmg()
 template <int dim>
 void TransientFixedPointData<dim>::adapt_mesh_with_dealii_routines(
   const Vector<float> &criteria,
-  const Vector<float> &minimum_levels)
+  const Vector<float> &minimum_levels,
+  const bool           refine_only)
 {
   const bool verbose =
     Utilities::MPI::this_mpi_process(mpi_communicator) == 0 &&
@@ -807,45 +811,57 @@ void TransientFixedPointData<dim>::adapt_mesh_with_dealii_routines(
   const auto &tree_amr = param.mesh.adaptation.tree_amr;
 
   // Mark cells for refinement and coarsening
-  switch (tree_amr.refinement_strategy)
+  if (refine_only)
   {
-    case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
-      InterfaceBandKelly:
-    case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::FixedNumber:
-      parallel::distributed::GridRefinement::refine_and_coarsen_fixed_number(
-        triangulation,
-        criteria,
-        tree_amr.fraction_to_refine,
-        tree_amr.fraction_to_coarsen,
-        tree_amr.max_n_cells);
-      break;
-    case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
-      FixedFraction:
-      parallel::distributed::GridRefinement::refine_and_coarsen_fixed_fraction(
-        triangulation,
-        criteria,
-        tree_amr.fraction_to_refine,
-        tree_amr.fraction_to_coarsen);
-      break;
-    case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
-      InterfaceBand:
-      // The criterion is the target level of each cell
-      for (const auto &cell : triangulation.active_cell_iterators() |
-                                IteratorFilters::LocallyOwnedCell())
-      {
-        const double target = criteria[cell->active_cell_index()];
-        if (cell->level() < target)
-          cell->set_refine_flag();
-        else if (cell->level() > target)
-          cell->set_coarsen_flag();
-      }
-      break;
-    default:
-      DEAL_II_ASSERT_UNREACHABLE();
+    AssertThrow(minimum_levels.size() == triangulation.n_active_cells(),
+                ExcMessage("Refining only requires the target levels."));
+    for (const auto &cell : triangulation.active_cell_iterators() |
+                              IteratorFilters::LocallyOwnedCell())
+      if (cell->level() < minimum_levels[cell->active_cell_index()])
+        cell->set_refine_flag();
   }
+  else
+    switch (tree_amr.refinement_strategy)
+    {
+      case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
+        InterfaceBandKelly:
+      case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
+        FixedNumber:
+        parallel::distributed::GridRefinement::refine_and_coarsen_fixed_number(
+          triangulation,
+          criteria,
+          tree_amr.fraction_to_refine,
+          tree_amr.fraction_to_coarsen,
+          tree_amr.max_n_cells);
+        break;
+      case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
+        FixedFraction:
+        parallel::distributed::GridRefinement::
+          refine_and_coarsen_fixed_fraction(triangulation,
+                                            criteria,
+                                            tree_amr.fraction_to_refine,
+                                            tree_amr.fraction_to_coarsen);
+        break;
+      case Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy::
+        InterfaceBand:
+        // The criterion is the target level of each cell
+        for (const auto &cell : triangulation.active_cell_iterators() |
+                                  IteratorFilters::LocallyOwnedCell())
+        {
+          const double target = criteria[cell->active_cell_index()];
+          if (cell->level() < target)
+            cell->set_refine_flag();
+          else if (cell->level() > target)
+            cell->set_coarsen_flag();
+        }
+        break;
+      default:
+        DEAL_II_ASSERT_UNREACHABLE();
+    }
 
-  if (tree_amr.refinement_strategy == Parameters::Mesh::Adaptation::TreeAMR::
-                                        RefinementStrategy::InterfaceBandKelly)
+  if (!refine_only && tree_amr.refinement_strategy ==
+                        Parameters::Mesh::Adaptation::TreeAMR::
+                          RefinementStrategy::InterfaceBandKelly)
   {
     AssertThrow(minimum_levels.size() == triangulation.n_active_cells(),
                 ExcMessage("Combined Kelly/band adaptation requires the "

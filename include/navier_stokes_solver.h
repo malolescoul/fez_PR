@@ -483,6 +483,23 @@ public:
   virtual void adapt_mesh() override;
 
   /**
+   * Rebuild the dofs, constraints and linear algebra structures, and transfer
+   * the solutions, once the tree-based mesh has been adapted.
+   */
+  void setup_after_mesh_adaptation();
+
+  /**
+   * Solver-specific changes applied to the restarted solution, once the
+   * checkpoint is loaded and before the first time step.
+   */
+  virtual void apply_solver_specific_restart_changes()
+  {
+    AssertThrow(param.checkpoint_restart.checkpoint_interface_thickness == 0.,
+                ExcMessage("Rescaling the interface on restart is only "
+                           "implemented for the CHNS solver."));
+  }
+
+  /**
    * Write the current state of the simulation to compressed save files. This
    * method and the restart() are based on deal.II's step 83. The written data
    * are the mesh, the current and previous solutions, and the content of the

@@ -486,6 +486,17 @@ void TimeHandler::set_max_interface_cfl(const double max_interface_cfl)
   max_interface_cfl_number = max_interface_cfl;
 }
 
+void TimeHandler::scale_next_timestep(const double factor)
+{
+  AssertThrow(factor > 0.,
+              ExcMessage("The time step factor must be positive."));
+  current_dt *= factor;
+  if (with_adaptive_timestep)
+    current_dt =
+      std::min(time_parameters.adaptation.max_timestep,
+               std::max(time_parameters.adaptation.min_timestep, current_dt));
+}
+
 double clamp_timestep(const double                       current_timestep,
                       const double                       next_timestep,
                       const Parameters::TimeIntegration &time_parameters)

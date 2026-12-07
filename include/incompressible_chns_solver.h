@@ -147,6 +147,19 @@ public:
   virtual void
   load_solver_specific_checkpoint(const unsigned int n_attached) override;
 
+  /**
+   * Rescale the restarted tracer from the checkpoint interface thickness to
+   * the current one, phi = tanh(r atanh(phi)) with r = eps_old / eps_new,
+   * which keeps the iso 0. The mesh is first refined on the rescaled band,
+   * with the unscaled solutions transferred (no coarsening), then the
+   * present and previous tracers are rescaled. The next time step is
+   * multiplied by 1/r, as the interface CFL number.
+   */
+  virtual void apply_solver_specific_restart_changes() override;
+
+  // Integral of the tracer over the domain.
+  double compute_tracer_integral() const;
+
   // Create the interaction cutoff on the current triangulation, if needed.
   void create_profile_correction_cutoff();
 

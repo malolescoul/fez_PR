@@ -2185,6 +2185,21 @@ namespace Parameters
                         "10",
                         Patterns::Integer(),
                         "Write a checkpoint every N time steps");
+      prm.declare_entry(
+        "checkpoint interface thickness",
+        "0",
+        Patterns::Double(0.),
+        "CHNS only. Interface thickness of the checkpointed solution. If "
+        "positive, the restarted tracer is rescaled to the interface "
+        "thickness of this simulation: phi = tanh(r atanh(phi)), with r the "
+        "ratio of the old to the new thickness. 0 disables the rescaling. "
+        "Set it back to 0 for the following restarts.");
+      prm.declare_entry(
+        "rescaling refinement steps",
+        "0",
+        Patterns::Integer(0),
+        "Refinement cycles applied before rescaling the tracer, with the "
+        "interface band computed on the rescaled tracer (no coarsening).");
     }
     prm.leave_subsection();
   }
@@ -2197,6 +2212,13 @@ namespace Parameters
       restart              = prm.get_bool("restart");
       filename             = prm.get("checkpoint file");
       checkpoint_frequency = prm.get_integer("checkpoint frequency");
+      checkpoint_interface_thickness =
+        prm.get_double("checkpoint interface thickness");
+      rescaling_refinement_steps =
+        prm.get_integer("rescaling refinement steps");
+      AssertThrow(checkpoint_interface_thickness == 0. || restart,
+                  ExcMessage("The checkpoint interface thickness is only "
+                             "used when restarting."));
     }
     prm.leave_subsection();
   }

@@ -186,10 +186,13 @@ public:
   void apply_gradation_to_metrics();
 
   /**
-   * Adapt the meshes on all subintervals.
+   * Adapt the meshes on all subintervals. With refine_only, the tree-based mesh
+   * is only refined, up to the given minimum levels: the criteria are ignored
+   * and no cell is coarsened.
    */
   void adapt_meshes(const Vector<float> &criteria,
-                    const Vector<float> &minimum_levels = Vector<float>());
+                    const Vector<float> &minimum_levels = Vector<float>(),
+                    const bool           refine_only    = false);
 
   /**
    * Clear the data for each subinterval.
@@ -230,7 +233,8 @@ private:
    * associated with the first interval.
    */
   void adapt_mesh_with_dealii_routines(const Vector<float> &criteria,
-                                       const Vector<float> &minimum_levels);
+                                       const Vector<float> &minimum_levels,
+                                       const bool           refine_only);
 
 private:
   /**

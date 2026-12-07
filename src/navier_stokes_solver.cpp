@@ -332,6 +332,9 @@ void NavierStokesSolver<dim, with_moving_mesh>::run_time_subinterval(
     prefix_data.is_prerefinement_step = false;
   }
 
+  if (param.checkpoint_restart.restart)
+    apply_solver_specific_restart_changes();
+
   if (!param.checkpoint_restart.restart)
   {
     if (interval_index == 0)
@@ -1397,7 +1400,12 @@ void NavierStokesSolver<dim, with_moving_mesh>::adapt_mesh()
   // error criteria.
   transient_fixed_point_data.adapt_meshes(cellwise_refinement_criterion,
                                           cellwise_interface_band_levels);
+  setup_after_mesh_adaptation();
+}
 
+template <int dim, bool with_moving_mesh>
+void NavierStokesSolver<dim, with_moving_mesh>::setup_after_mesh_adaptation()
+{
   // Re-setup up the dof_handler, constraints and linear algebra structures.
   // For steady-state convergence studies, we're doing the work twice, here
   // and at the beginning of the next convergence step, but it's OK.

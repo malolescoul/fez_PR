@@ -1002,6 +1002,11 @@ namespace Parameters
     std::string filename;
     // Write checkpoint every N time steps
     unsigned int checkpoint_frequency;
+    // CHNS: interface thickness of the checkpointed solution. If positive,
+    // the tracer is rescaled on restart to the current interface thickness.
+    double checkpoint_interface_thickness;
+    // Refinement cycles applied before rescaling the tracer
+    unsigned int rescaling_refinement_steps;
 
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);
