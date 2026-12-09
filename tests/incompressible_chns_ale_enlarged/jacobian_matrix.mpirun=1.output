@@ -10,18 +10,18 @@ ID 3 -> y_max
 Number of degrees of freedom: 142
 
 Time step 1 - Advancing to t = 0.01.
-Max absolute error analytical vs fd matrix is 8.26787e-07
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 3.37765026e+01
 Newton iter.  1:          nonlinear residual = 1.18865797e+00	(M)
 Newton iter.  2:          nonlinear residual = 3.62359807e-03	(M)
-Newton iter.  3:          nonlinear residual = 1.03845622e-08	(M)
-Newton iter.  4:          nonlinear residual = 1.25036877e-14	(M)
+Newton iter.  3:          nonlinear residual = 1.03845633e-08	(M)
+Newton iter.  4:          nonlinear residual = 1.18223758e-14	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)
 
 Time step 2 - Advancing to t = 2.00e-02.
-Max absolute error analytical vs fd matrix is 7.71e-07
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 8.73067535e+00
 Newton iter.  1:          nonlinear residual = 2.37525646e-01	(M)
 Newton iter.  2:          nonlinear residual = 4.77642395e-05	(M)
-Newton iter.  3:          nonlinear residual = 7.74912394e-13	(M)
+Newton iter.  3:          nonlinear residual = 7.74590508e-13	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)

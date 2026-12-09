@@ -1,3 +1,5 @@
+#include <boost/archive/binary_iarchive.hpp>
+#include <boost/archive/binary_oarchive.hpp>
 #include <deal.II/distributed/shared_tria.h>
 #include <deal.II/fe/fe_q.h>
 #include <deal.II/fe/fe_system.h>
@@ -220,9 +222,17 @@ void check_force()
   time.current_time_iteration = 1;
   other.compute_surface_tension_force(
     dofs, mapping, quadrature, solution, time);
-  other.save_chns_energy(param.output.output_dir + "checkpoint");
+  // Checkpoint and restart the handler through its serialization
+  std::stringstream checkpoint;
+  {
+    boost::archive::binary_oarchive archive(checkpoint);
+    archive << other;
+  }
   PostProcessingHandler<dim> resumed(ordering, param, tria, dofs, names);
-  resumed.load_chns_energy(param.output.output_dir + "checkpoint");
+  {
+    boost::archive::binary_iarchive archive(checkpoint);
+    archive >> resumed;
+  }
   resumed.compute_surface_tension_force(
     dofs, mapping, quadrature, solution, time);
   time.current_time           = .1;

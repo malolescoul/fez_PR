@@ -2,7 +2,7 @@ Number of MPI processes: 1
 Mesh info:
  dimension: 2
  no. of cells: 8
- boundary indicators: 0(2 faces) 1(2 faces) 2(2 faces) 3(2 faces)
+ boundary indicators: 0(2 faces) 1(2 faces) 2(2 faces) 3(2 faces) 
 ID 0 -> x_min
 ID 1 -> x_max
 ID 2 -> y_min
@@ -10,33 +10,33 @@ ID 3 -> y_max
 Number of degrees of freedom: 159
 
 Time step 1 - Advancing to t = 0.001.
-Max absolute error analytical vs fd matrix is 2.59566e-07
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 2.48792269e-01
 Newton iter.  1:          nonlinear residual = 5.13022171e-04	(M)
-Newton iter.  2:          nonlinear residual = 7.68140566e-10	(M)
-Newton iter.  3:          nonlinear residual = 6.23504575e-15	(M)
+Newton iter.  2:          nonlinear residual = 7.68140361e-10	(M)
+Newton iter.  3:          nonlinear residual = 7.50436824e-15	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)
 
 Time step 2 - Advancing to t = 1.00e-02.
-Max absolute error analytical vs fd matrix is 1.38e-07
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 1.50625979e+00
 Newton iter.  1:          nonlinear residual = 7.34645572e-03	(M)
-Newton iter.  2:          nonlinear residual = 4.04026288e-08	(M)
-Newton iter.  3:          nonlinear residual = 3.03533091e-13	(M)
+Newton iter.  2:          nonlinear residual = 4.04026287e-08	(M)
+Newton iter.  3:          nonlinear residual = 3.03451460e-13	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)
 
 Time step 3 - Advancing to t = 2.00e-02.
-Max absolute error analytical vs fd matrix is 8.65e-08
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 9.87904259e-01
 Newton iter.  1:          nonlinear residual = 1.16406838e-03	(M)
-Newton iter.  2:          nonlinear residual = 2.88206372e-09	(M)
-Newton iter.  3:          nonlinear residual = 5.59736711e-15	(M)
+Newton iter.  2:          nonlinear residual = 2.88206390e-09	(M)
+Newton iter.  3:          nonlinear residual = 5.61223702e-15	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)
 
 Time step 4 - Advancing to t = 3.00e-02.
-Max absolute error analytical vs fd matrix is 6.07e-08
+Analytical and finite differences matrices match
 Newton iter.  0:          nonlinear residual = 2.99142858e-01
 Newton iter.  1:          nonlinear residual = 3.48007971e-04	(M)
-Newton iter.  2:          nonlinear residual = 3.74025650e-10	(M)
-Newton iter.  3:          nonlinear residual = 5.73559146e-15	(M)
+Newton iter.  2:          nonlinear residual = 3.74026091e-10	(M)
+Newton iter.  3:          nonlinear residual = 5.73698392e-15	(M)
 Stopping because residual is below prescribed tolerance (1.00e-10)

@@ -255,6 +255,10 @@ namespace Parameters
         unsigned int min_level;
         unsigned int max_level;
 
+        // Interface band with "combine with kelly": Kelly refines up to this
+        // level only, the band up to max_level. Equal to max_level by default.
+        unsigned int kelly_max_level;
+
         // For steady-state computations, the number of times the mesh is
         // adapted to the solution. One extra solve is performed, to obtain the
         // solution on the last adapted mesh (i.e., setting this value to 1
@@ -690,7 +694,20 @@ namespace Parameters
       unsigned int memory;
     } line_search;
 
-    double reassembly_decrease_tol;
+    struct MatrixReassembly
+    {
+      // Reassemble the matrix if the residual norm decreased by less than this
+      // factor during the last Newton step, in [0, 1)
+      double decrease_tolerance;
+
+      // Reuse the matrix of the previous time step at the first Newton
+      // iteration of a time step (see heuristic in newton_solver.h)
+      bool reuse_across_time_steps;
+
+      // Maximum number of time steps solved with the same matrix when reusing
+      // it across time steps (0: no limit)
+      unsigned int max_time_steps;
+    } matrix_reassembly;
 
     // Options to compare the Jacobian matrix with its finite differences
     // approximation.
@@ -698,6 +715,28 @@ namespace Parameters
     double analytical_jacobian_absolute_tolerance;
     double analytical_jacobian_relative_tolerance;
     bool   write_problematic_elements;
+
+    /**
+     * Finite differences scheme used to approximate the Jacobian matrix.
+     */
+    enum class FiniteDifferenceScheme
+    {
+      /**
+       * First-order forward differences, with a step
+       * h = eps^(1/2) max(1, |u_j|) for dof j, balancing the truncation
+       * (O(h)) and round-off (about 2 eps |R| / h) errors, for an error of
+       * about eps^(1/2) |R|.
+       */
+      forward,
+
+      /**
+       * Second-order centered differences, with a step
+       * h = eps^(1/3) max(1, |u_j|) for dof j, balancing the truncation
+       * (O(h^2)) and round-off errors, for an error of about eps^(2/3) |R|.
+       * This needs twice as many residual evaluations.
+       */
+      centered
+    } finite_difference_scheme;
 
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);
@@ -785,6 +824,11 @@ namespace Parameters
     // done with this value times the initial time step.
     double bdf_starting_step_ratio;
 
+    // Degree of the polynomial extrapolation of the previous solutions used
+    // as initial guess for the nonlinear solver (0: previous solution), at
+    // most the order of the BDF scheme minus 1.
+    unsigned int initial_guess_extrapolation_degree;
+
     struct Adaptation
     {
       Verbosity verbosity;
@@ -804,35 +848,89 @@ namespace Parameters
         InterfaceCFL
       } strategy;
 
+      // Bounds on the time step, applied in this order (see clamp_timestep()):
+      // the ratio between the next and current time steps is bounded to
+      // [max_timestep_reduction, max_timestep_increase] (and by 1 + sqrt(2) for
+      // BDF2, the zero-stability limit of the variable-step method), then the
+      // time step itself to [min_timestep, max_timestep].
       double max_timestep;
       double min_timestep;
       double max_timestep_increase;
       double max_timestep_reduction;
 
-      // Parameters for adaptation based on BDF truncation error
-      std::map<SolverInfo::VariableType, double> target_error;
-      bool   reject_timestep_with_large_error;
-      double reject_error_factor;
+      // The step size ratio proposed by the strategy is multiplied by this
+      // factor (in (0, 1]), so that the next step aims below the target.
+      double safety_factor;
 
-      // Parameters for adaptation based on CFL
-      double target_cfl;
-      bool   reject_timestep_with_large_cfl;
-      double reject_cfl_factor;
-
-      // Parameter for adaptation based on the CHNS interface CFL number
-      // dt * max |(u - w) . n| / epsilon, evaluated where |phi| < 0.99.
-      // The CFL rejection parameters above also apply to this strategy.
-      double target_interface_cfl;
-
-      // FIXME: Both parameters below are currently unused:
-      // required_times because it is tricky to adjust or merge the time steps
-      // to reach the required times without considering corner cases, and
-      // compute_error_on_estimator because we may or may not want to compute
-      // the convergence of the error estimator w.r.t. the true error.
+      // Threshold on increases: an increase is applied only if the ratio
+      // between the next and current time steps is at least
+      // min_timestep_increase, and after at least min_steps_between_increases
+      // steps since the last change. Otherwise the time step is kept. Each
+      // change usually requires a new matrix assembly and factorization.
+      double       min_timestep_increase;
+      unsigned int min_steps_between_increases;
 
       // Required times : the simulation must absolutely go through these
+      // FIXME: Currently unused, because it is tricky to adjust or merge the
+      // time steps to reach the required times without considering corner
+      // cases.
       std::vector<double> required_times;
-      bool                compute_error_on_estimator;
+
+      // Parameters for adaptation based on the BDF truncation error
+      struct BDFTruncationError
+      {
+        // With the max norm, the error of each variable is the maximum of the
+        // estimate over its dofs, compared with target_error for this variable.
+        // With the weighted RMS norm, the error is the rms over the dofs of the
+        // variables in error_variables of e_i / (atol + rtol |u_i|), compared
+        // with 1.
+        enum class ErrorNorm
+        {
+          max,
+          weighted_rms
+        } error_norm;
+
+        // For error_norm = max: target error of each variable. The next time
+        // step is the one for which the most critical variable reaches its
+        // target, with the error behaving as dt^(p+1) for BDF order p. This
+        // error is halved at each step of a time convergence study.
+        std::map<SolverInfo::VariableType, double> target_error;
+
+        // For error_norm = weighted_rms: relative and absolute tolerances
+        // (absolute > 0), and variables included in the norm (all variables of
+        // the solver if empty). The tolerances are halved at each step of a
+        // time convergence study.
+        double                                relative_tolerance;
+        double                                absolute_tolerance;
+        std::vector<SolverInfo::VariableType> error_variables;
+
+        // Reject a time step whose error ratio (error / target_error of a
+        // variable for the max norm, the weighted RMS error for the weighted
+        // RMS norm) exceeds reject_error_factor (> 1). The step is then
+        // retried from the previous solution with a smaller time step, based
+        // on this error. The simulation stops after 5 consecutive rejections.
+        bool   reject_timestep_with_large_error;
+        double reject_error_factor;
+
+        // FIXME: Currently unused, because we may or may not want to compute
+        // the convergence of the error estimator w.r.t. the true error.
+        bool compute_error_on_estimator;
+      } bdf_error;
+
+      // Parameters for adaptation based on CFL: the next time step is the one
+      // for which the maximum CFL number reaches target_cfl. A step is rejected
+      // if its max CFL number exceeds reject_cfl_factor times target_cfl (if
+      // reject_timestep_with_large_cfl), and retried with a smaller time step.
+      // The interface CFL strategy uses target_interface_cfl instead, for the
+      // CHNS interface CFL number dt * max |(u - w) . n| / epsilon, evaluated
+      // where |phi| < 0.99, with the same rejection parameters.
+      struct CFL
+      {
+        double target_cfl;
+        bool   reject_timestep_with_large_cfl;
+        double reject_cfl_factor;
+        double target_interface_cfl;
+      } cfl;
     } adaptation;
 
     /**
@@ -846,6 +944,22 @@ namespace Parameters
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);
     bool is_steady() const { return scheme == Scheme::stationary; }
+
+    // Order of the BDF scheme, which is also its number of previous solutions
+    // (0 if stationary)
+    unsigned int get_bdf_order() const
+    {
+      switch (scheme)
+      {
+        case Scheme::stationary:
+          return 0;
+        case Scheme::BDF1:
+          return 1;
+        case Scheme::BDF2:
+          return 2;
+      }
+      DEAL_II_ASSERT_UNREACHABLE();
+    }
   };
 
   struct Stabilization
@@ -995,13 +1109,27 @@ namespace Parameters
 
   struct CheckpointRestart
   {
-    bool enable_checkpoint;
-    // If true, restart simulation from the given checkpoint file
+    bool enable;
+
+    // If true, restart simulation from the checkpoint given by restart_from
     bool restart;
-    // Name of the file to write to/read when checkpointing/restarting resp.
-    std::string filename;
+
+    // Prefix of the checkpoint directories <prefix>_<time step>.chk
+    std::string prefix;
+
+    // Checkpoint directory to restart from, or "latest"
+    std::string restart_from;
+
     // Write checkpoint every N time steps
     unsigned int checkpoint_frequency;
+    // CHNS: interface thickness of the checkpointed solution. If positive,
+    // the tracer is rescaled on restart to the current interface thickness.
+    double checkpoint_interface_thickness;
+    // Refinement cycles applied before rescaling the tracer
+    unsigned int rescaling_refinement_steps;
+
+    // Number of checkpoint directories to keep (0 to keep all of them)
+    unsigned int n_checkpoints_to_keep;
 
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);
@@ -1026,7 +1154,8 @@ namespace Parameters
     {
       L1,
       L2,
-      Linfty
+      Linfty,
+      final_time
     } time_norm;
 
     // Subtract the mean value from the exact pressure solution.

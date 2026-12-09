@@ -87,11 +87,11 @@ void check_case(const Case &test, const bool adaptive)
   nonlinear.divergence_tolerance = test.divergence_tolerance;
   nonlinear.max_iterations =
     test.line_search ? test.max_iterations : 1; // One correction by default.
-  nonlinear.line_search.enable              = test.line_search;
-  nonlinear.line_search.memory              = 1;
-  nonlinear.line_search.max_backtrack_steps = 4;
-  nonlinear.verbosity                       = Parameters::Verbosity::quiet;
-  nonlinear.reassembly_decrease_tol         = 0.1;
+  nonlinear.line_search.enable                   = test.line_search;
+  nonlinear.line_search.memory                   = 1;
+  nonlinear.line_search.max_backtrack_steps      = 4;
+  nonlinear.verbosity                            = Parameters::Verbosity::quiet;
+  nonlinear.matrix_reassembly.decrease_tolerance = 0.1;
 
   Parameters::TimeIntegration time{};
   time.scheme           = adaptive ? Parameters::TimeIntegration::Scheme::BDF1 :
@@ -102,7 +102,9 @@ void check_case(const Case &test, const bool adaptive)
   time.adaptation.enable = adaptive;
   time.adaptation.strategy =
     Parameters::TimeIntegration::Adaptation::AdaptationStrategy::CFL;
-  time.adaptation.target_cfl             = 1.;
+  time.adaptation.cfl.target_cfl         = 1.;
+  time.adaptation.safety_factor          = 1.;
+  time.adaptation.min_timestep_increase  = 1.;
   time.adaptation.min_timestep           = 1e-6;
   time.adaptation.max_timestep           = 1.;
   time.adaptation.max_timestep_increase  = 2.;

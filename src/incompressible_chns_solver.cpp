@@ -168,19 +168,16 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
   {
     if (param.finite_elements.use_quads)
       fe = std::make_unique<FESystem<dim>>(
-        FESystem<dim>(FE_Q<dim>(param.finite_elements.velocity_degree) ^ dim),
+        FE_Q<dim>(param.finite_elements.velocity_degree) ^ dim,
         FE_Q<dim>(param.finite_elements.pressure_degree),
-        FESystem<dim>(FE_Q<dim>(param.finite_elements.mesh_position_degree) ^
-                      dim),
+        FE_Q<dim>(param.finite_elements.mesh_position_degree) ^ dim,
         FE_Q<dim>(param.finite_elements.tracer_degree),
         FE_Q<dim>(param.finite_elements.potential_degree));
     else
       fe = std::make_unique<FESystem<dim>>(
-        FESystem<dim>(FE_SimplexP<dim>(param.finite_elements.velocity_degree) ^
-                      dim),
+        FE_SimplexP<dim>(param.finite_elements.velocity_degree) ^ dim,
         FE_SimplexP<dim>(param.finite_elements.pressure_degree),
-        FESystem<dim>(
-          FE_SimplexP<dim>(param.finite_elements.mesh_position_degree) ^ dim),
+        FE_SimplexP<dim>(param.finite_elements.mesh_position_degree) ^ dim,
         FE_SimplexP<dim>(param.finite_elements.tracer_degree),
         FE_SimplexP<dim>(param.finite_elements.potential_degree));
 
@@ -190,14 +187,13 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
   {
     if (param.finite_elements.use_quads)
       fe = std::make_unique<FESystem<dim>>(
-        FESystem<dim>(FE_Q<dim>(param.finite_elements.velocity_degree) ^ dim),
+        FE_Q<dim>(param.finite_elements.velocity_degree) ^ dim,
         FE_Q<dim>(param.finite_elements.pressure_degree),
         FE_Q<dim>(param.finite_elements.tracer_degree),
         FE_Q<dim>(param.finite_elements.potential_degree));
     else
       fe = std::make_unique<FESystem<dim>>(
-        FESystem<dim>(FE_SimplexP<dim>(param.finite_elements.velocity_degree) ^
-                      dim),
+        FE_SimplexP<dim>(param.finite_elements.velocity_degree) ^ dim,
         FE_SimplexP<dim>(param.finite_elements.pressure_degree),
         FE_SimplexP<dim>(param.finite_elements.tracer_degree),
         FE_SimplexP<dim>(param.finite_elements.potential_degree));
@@ -266,9 +262,13 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::CHNSSolver(
   }
   else
   {
-    this->source_terms = std::make_shared<
-      CHNSSolver<dim, with_moving_mesh, with_enlarged>::SourceTerm>(
-      this->time_handler.current_time, *this->ordering, param.source_terms);
+    const auto &st     = param.source_terms;
+    this->source_terms = as_constant_function_if(
+      st.fluid_source_is_constant && st.cahnhilliard_source_is_constant &&
+        (!with_moving_mesh || st.pseudosolid_source_is_constant),
+      std::make_shared<
+        CHNSSolver<dim, with_moving_mesh, with_enlarged>::SourceTerm>(
+        this->time_handler.current_time, *this->ordering, param.source_terms));
   }
 }
 
@@ -306,13 +306,13 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::MMSSourceTerm::
   }
 
   // Use convention (grad_u)_ij := dvj/dxi
-  Tensor<2, dim> grad_u     = mms.exact_velocity->gradient_vj_xi(p);
-  Tensor<1, dim> lap_u      = mms.exact_velocity->vector_laplacian(p);
-  Tensor<1, dim> grad_div_u = mms.exact_velocity->grad_div(p);
-  Tensor<1, dim> grad_p     = mms.exact_pressure->gradient(p);
-  Tensor<1, dim> uDotGradu  = u * grad_u;
-  Tensor<1, dim> grad_mu    = mms.exact_potential->gradient(p);
-  Tensor<1, dim> grad_phi   = mms.exact_tracer->gradient(p);
+  Tensor<2, dim> grad_u = mms.exact_velocity->gradient_vj_xi(p);
+  Tensor<1, dim> lap_u, grad_div_u;
+  mms.exact_velocity->vector_laplacian_and_grad_div(p, lap_u, grad_div_u);
+  Tensor<1, dim> grad_p    = mms.exact_pressure->gradient(p);
+  Tensor<1, dim> uDotGradu = u * grad_u;
+  Tensor<1, dim> grad_mu   = mms.exact_potential->gradient(p);
+  Tensor<1, dim> grad_phi  = mms.exact_tracer->gradient(p);
   const auto     evaluate_mobility =
     CahnHilliard::get_mobility_evaluation_function(cahn_hilliard_param);
   const auto mobility_data =
@@ -358,7 +358,7 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::MMSSourceTerm::
 
   // Mass conservation (pressure) source term,
   // for - div(u) + f = 0 -> f = div(u_mms).
-  values[p_lower] = mms.exact_velocity->divergence(p);
+  values[p_lower] = trace(grad_u);
 
   if constexpr (with_moving_mesh)
   {
@@ -409,6 +409,10 @@ template <int dim, bool with_moving_mesh, bool with_enlarged>
 void CHNSSolver<dim, with_moving_mesh, with_enlarged>::
   update_simulation_parameters(const unsigned int fixed_point_iteration)
 {
+  // The source terms depend on the physical parameters updated below, and are
+  // evaluated again at the same times during the next fixed-point iteration.
+  this->source_term_cache.clear();
+
   // Don't update anything at the first iteration.
   if (fixed_point_iteration == 0)
     return;
@@ -456,6 +460,8 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::create_scratch_data()
                                                *this->face_quadrature,
                                                this->time_handler,
                                                this->param);
+
+  this->setup_scratch_data(*scratch_data, assemblers);
 }
 
 template <int dim, bool with_moving_mesh, bool with_enlarged>
@@ -532,6 +538,120 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::prepare_timestep()
                   << ", held = " << reference
                   << ", max strength ratio = " << stats.max_ratio << std::endl;
   }
+}
+
+template <int dim, bool with_moving_mesh, bool with_enlarged>
+double
+CHNSSolver<dim, with_moving_mesh, with_enlarged>::compute_tracer_integral()
+  const
+{
+  const FEValuesExtractors::Scalar tracer(this->ordering->phi_lower);
+  FEValues<dim>                    fe_values(*this->moving_mapping,
+                          *fe,
+                          *this->quadrature,
+                          update_values | update_JxW_values);
+  std::vector<double>              values(this->quadrature->size());
+  double                           integral = 0.;
+  for (const auto &cell : this->dof_handler->active_cell_iterators() |
+                            IteratorFilters::LocallyOwnedCell())
+  {
+    fe_values.reinit(cell);
+    fe_values[tracer].get_function_values(*this->present_solution, values);
+    for (unsigned int q = 0; q < values.size(); ++q)
+      integral += values[q] * fe_values.JxW(q);
+  }
+  return Utilities::MPI::sum(integral, this->mpi_communicator);
+}
+
+template <int dim, bool with_moving_mesh, bool with_enlarged>
+void CHNSSolver<dim, with_moving_mesh, with_enlarged>::
+  apply_solver_specific_restart_changes()
+{
+  const auto  &restart = this->param.checkpoint_restart;
+  const double eps_old = restart.checkpoint_interface_thickness;
+  if (eps_old == 0.)
+    return;
+  const double eps_new = this->param.cahn_hilliard.epsilon_interface;
+  const double ratio   = eps_old / eps_new;
+  this->pcout << std::endl
+              << "Rescaling the restarted interface thickness from " << eps_old
+              << " to " << eps_new << std::endl;
+  const double integral_before = compute_tracer_integral();
+
+  // phi -> tanh(r atanh(phi)) at the tracer dofs (nodal values), then the
+  // hanging nodes are recomputed from the rescaled values.
+  unsigned int n_clipped = 0;
+  const auto   rescale   = [&](LA::ParVectorType &solution) {
+    LA::ParVectorType owned(this->locally_owned_dofs, this->mpi_communicator);
+    owned = solution;
+    for (const auto i : this->locally_owned_dofs)
+      if (this->dofs_to_component[this->locally_relevant_dofs.index_within_set(
+            i)] == this->ordering->phi_lower)
+      {
+        const double limit = 1. - 1e-14;
+        const double phi   = owned[i];
+        if (std::abs(phi) > limit)
+          ++n_clipped;
+        owned[i] =
+          std::tanh(ratio * std::atanh(std::clamp(phi, -limit, limit)));
+      }
+    owned.compress(VectorOperation::insert);
+    AffineConstraints<double> hanging_nodes(this->locally_owned_dofs,
+                                            this->locally_relevant_dofs);
+    DoFTools::make_hanging_node_constraints(*this->dof_handler, hanging_nodes);
+    hanging_nodes.close();
+    hanging_nodes.distribute(owned);
+    solution = owned;
+  };
+
+  // Refine the band of the rescaled tracer, transferring the unscaled
+  // solutions: the transfer is exact on refined cells.
+  if (restart.rescaling_refinement_steps > 0)
+  {
+    const auto &tree_amr = this->param.mesh.adaptation.tree_amr;
+    using Strategy = Parameters::Mesh::Adaptation::TreeAMR::RefinementStrategy;
+    AssertThrow(this->param.with_tree_based_adaptation() &&
+                  (tree_amr.refinement_strategy == Strategy::InterfaceBand ||
+                   tree_amr.refinement_strategy ==
+                     Strategy::InterfaceBandKelly),
+                ExcMessage("The rescaling refinement steps require the "
+                           "interface band adaptation strategy."));
+    for (unsigned int step = 0; step < restart.rescaling_refinement_steps;
+         ++step)
+    {
+      const LA::ParVectorType unscaled = *this->present_solution;
+      rescale(*this->present_solution);
+      Vector<float> levels;
+      this->compute_interface_band_levels(levels);
+      *this->present_solution = unscaled;
+      this->transient_fixed_point_data.adapt_meshes(
+        this->cellwise_refinement_criterion, levels, true);
+      this->setup_after_mesh_adaptation();
+      this->pcout << "Rescaling refinement step " << step << ": "
+                  << this->triangulation->n_global_active_cells() << " cells"
+                  << std::endl;
+    }
+  }
+
+  rescale(*this->present_solution);
+  for (auto &previous : *this->previous_solutions)
+    rescale(previous);
+  this->local_evaluation_point = *this->present_solution;
+  this->evaluation_point       = *this->present_solution;
+
+  const double integral_after = compute_tracer_integral();
+  n_clipped = Utilities::MPI::sum(n_clipped, this->mpi_communicator);
+  this->pcout << "Tracer integral: " << integral_before << " -> "
+              << integral_after << " (relative change "
+              << (integral_after - integral_before) / std::abs(integral_before)
+              << "), " << n_clipped << " values with |phi| >= 1 clipped"
+              << std::endl;
+
+  // The interface CFL number scales as 1/eps.
+  const double dt_before = this->time_handler.current_dt;
+  this->time_handler.scale_next_timestep(1. / ratio);
+  this->pcout << "Next time step: " << dt_before << " -> "
+              << this->time_handler.current_dt << std::endl;
 }
 
 template <int dim, bool with_moving_mesh, bool with_enlarged>
@@ -837,6 +957,7 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::create_sparsity_pattern()
                              this->locally_owned_dofs,
                              dsp,
                              this->mpi_communicator);
+  this->matrix_is_up_to_date = false;
 }
 
 template <int dim, bool with_moving_mesh, bool with_enlarged>

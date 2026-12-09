@@ -62,6 +62,8 @@ public:
   CombinedBandProblem(const ParameterReader<2> &p, const bool zero_velocity)
     : CHNSSolver<2, false>(p)
     , zero_velocity(zero_velocity)
+    , kelly_capped(p.mesh.adaptation.tree_amr.kelly_max_level <
+                   p.mesh.adaptation.tree_amr.max_level)
   {
     pcout.set_condition(false);
   }
@@ -113,10 +115,20 @@ public:
     transient_fixed_point_data.adapt_meshes(cellwise_refinement_criterion,
                                             cellwise_interface_band_levels);
 
-    unsigned int left_after = 0, right_after = 0, protected_cells = 0;
+    const unsigned int kelly_max_level =
+      param.mesh.adaptation.tree_amr.kelly_max_level;
+    unsigned int left_after = 0, right_after = 0, protected_cells = 0,
+                 right_at_kelly_max = 0;
     for (const auto &cell : triangulation->active_cell_iterators() |
                               IteratorFilters::LocallyOwnedCell())
     {
+      if (cell->center()[0] > .9)
+      {
+        AssertThrow(static_cast<unsigned int>(cell->level()) <= kelly_max_level,
+                    ExcMessage("Kelly refined above its maximum level"));
+        right_at_kelly_max +=
+          static_cast<unsigned int>(cell->level()) == kelly_max_level;
+      }
       if (std::abs(cell->center()[0] - .5) < .08)
       {
         AssertThrow(static_cast<unsigned int>(cell->level()) >= target,
@@ -136,8 +148,14 @@ public:
     };
     AssertThrow(sum(protected_cells) > 0,
                 ExcMessage("Must exercise band protection"));
-    AssertThrow(sum(right_after) > sum(right_before),
-                ExcMessage("Kelly must refine away from the interface"));
+    // With the cap, Kelly still refines, but stops at its maximum level,
+    // below the band level.
+    if (kelly_capped)
+      AssertThrow(sum(right_at_kelly_max) > 0,
+                  ExcMessage("Kelly must refine up to its maximum level"));
+    else
+      AssertThrow(sum(right_after) > sum(right_before),
+                  ExcMessage("Kelly must refine away from the interface"));
     AssertThrow(sum(left_coarsenable) > 0 ? sum(left_after) < sum(left_before) :
                                             sum(left_after) == sum(left_before),
                 ExcMessage("Kelly must coarsen away from the interface"));
@@ -146,6 +164,7 @@ public:
 
 private:
   bool zero_velocity;
+  bool kelly_capped;
 };
 int main(int argc, char **argv)
 {
@@ -195,9 +214,10 @@ end
       }
       AssertThrow(checked, ExcMessage("Initial band test did not run"));
     }
-    for (const bool zero_velocity : {true, false})
+    for (const auto &[zero_velocity, kelly_max_level] :
+         {std::pair{true, -1}, std::pair{false, -1}, std::pair{false, 2}})
     {
-      auto p = presolver_test_parameters<2>(R"(
+      auto p = presolver_test_parameters<2>(std::string(R"(
 subsection Cahn Hilliard
  set use presolver = false
  set interface thickness = 0.05
@@ -216,6 +236,8 @@ subsection Mesh
    set interface band thresholds = 0.9, 0.999
    set min grid level = 1
    set max grid level = 3
+   set kelly max grid level = )") + std::to_string(kelly_max_level) +
+                                            R"(
    set fraction to refine = 0.125
    set fraction to coarsen = 0.5
    set number of prerefinement steps = 2
