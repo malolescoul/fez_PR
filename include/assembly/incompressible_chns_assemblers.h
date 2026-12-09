@@ -10,6 +10,7 @@
 #include <parameter_reader.h>
 
 #include <cmath>
+#include <type_traits>
 
 namespace Assembly
 {
@@ -49,7 +50,18 @@ namespace Assembly
        * Assemble the enlarged (psi) tracer Helmholtz reconstruction. Implies
        * moving_mesh (the enlarged solver is ALE only).
        */
-      enlarged = 1 << 3
+      enlarged = 1 << 3,
+
+      /**
+       * Optimize assembly for primitive velocity shape functions, whose
+       * velocity space is dim copies of the same scalar space (e.g., Lagrange
+       * elements): each shape function is a scalar shape function N times a
+       * unit vector e_c. The momentum equation is then assembled with the
+       * corresponding scalar forms, e.g., phi_u_i . v = N_i v[c_i], instead of
+       * the tensor forms, and its velocity-velocity block by pairs of scalar
+       * shape functions.
+       */
+      lagrange = 1 << 4
     };
 
     /* ---------- Enlarged (psi) tracer Helmholtz reconstruction ----------
@@ -268,6 +280,7 @@ namespace Assembly
         (assembly_flags & moving_mesh) != 0;
       static constexpr bool with_ale_stabilization =
         with_moving_mesh && (with_stabilization || with_tracer_stabilization);
+      static constexpr bool with_lagrange = (assembly_flags & lagrange) != 0;
 
       const ComponentOrdering &ordering;
     };
@@ -276,6 +289,20 @@ namespace Assembly
      * Assembler for the incompressible CHNS system in the volume.
      *
      * TODO: Add expression of the weak form.
+     *
+     * Without the "lagrange" flag, the matrix is assembled by writing the
+     * momentum equation with the tensor forms of the vector-valued velocity
+     * shape functions, e.g., phi_u_i * v and 2 * eta * sym_grad(phi_u_i) :
+     * sym_grad(phi_u_j), as in the deal.II tutorials. This is very readable,
+     * but not the most efficient, since the shape functions in phi_u_i are
+     * nonzero for only one component, and a lot of trivial zero computations
+     * are thus performed.
+     *
+     * With "lagrange", this property is used to optimize assembly: dot products
+     * and double contractions are rewritten in terms of scalar shape functions,
+     * and the velocity-velocity block is assembled by pairs of scalar shape
+     * functions. This is only possible if the velocity finite element space is
+     * made of dim copies of the same scalar element.
      */
     template <int dim,
               typename ScratchData,
@@ -430,47 +457,46 @@ namespace Assembly
         with_moving_mesh ? moving_mesh : chns;
       constexpr unsigned int enlarged_flag = with_enlarged ? enlarged : chns;
 
-      // Assign the volume assembler
-      if (supg)
-      {
-        if (tracer_supg)
+      // Assign the volume assembler with the flags in @p base_flags (an
+      // std::integral_constant), the moving mesh flag and the stabilization
+      // flags enabled in the parameters
+      const auto add_volume_assembler = [&](auto base_flags) {
+        constexpr unsigned int flags =
+          decltype(base_flags)::value | moving_mesh_flag | enlarged_flag;
+
+        if (supg && tracer_supg)
           assemblers.emplace_back(
             std::make_unique<
               VolumeAssembler<dim,
                               ScratchData,
                               CopyData,
-                              stabilization | tracer_stabilization |
-                                moving_mesh_flag | enlarged_flag>>(
+                              flags | stabilization | tracer_stabilization>>(
               ordering, coupling_table));
-        else
+        else if (supg)
           assemblers.emplace_back(
             std::make_unique<VolumeAssembler<dim,
                                              ScratchData,
                                              CopyData,
-                                             stabilization | moving_mesh_flag |
-                                               enlarged_flag>>(ordering,
-                                                               coupling_table));
-      }
+                                             flags | stabilization>>(
+              ordering, coupling_table));
+        else if (tracer_supg)
+          assemblers.emplace_back(
+            std::make_unique<VolumeAssembler<dim,
+                                             ScratchData,
+                                             CopyData,
+                                             flags | tracer_stabilization>>(
+              ordering, coupling_table));
+        else
+          assemblers.emplace_back(
+            std::make_unique<
+              VolumeAssembler<dim, ScratchData, CopyData, flags>>(
+              ordering, coupling_table));
+      };
+
+      if (param.debug.reference_assemblers)
+        add_volume_assembler(std::integral_constant<unsigned int, chns>());
       else
-      {
-        if (tracer_supg)
-        {
-          assemblers.emplace_back(
-            std::make_unique<VolumeAssembler<
-              dim,
-              ScratchData,
-              CopyData,
-              tracer_stabilization | moving_mesh_flag | enlarged_flag>>(
-              ordering, coupling_table));
-        }
-        else
-          assemblers.emplace_back(
-            std::make_unique<VolumeAssembler<dim,
-                                             ScratchData,
-                                             CopyData,
-                                             moving_mesh_flag | enlarged_flag>>(
-              ordering, coupling_table));
-      }
+        add_volume_assembler(std::integral_constant<unsigned int, lagrange>());
 
       if (param.cahn_hilliard.surface_tension_representation ==
           Parameters::CahnHilliard<
