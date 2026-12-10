@@ -564,6 +564,19 @@ double clamp_timestep(const double                       current_timestep,
 
 void TimeHandler::set_next_timestep(const bool step_was_accepted)
 {
+  // Time left until the end of the interval in which the next step is taken.
+  // A rejected step is retaken from its start, current_time being rolled back
+  // after this function. After an accepted step closing the current interval,
+  // the next step is taken in the next interval.
+  const double next_step_start =
+    step_was_accepted ? current_time : current_time - current_dt;
+  const double end_of_next_step_interval =
+    (step_was_accepted && is_finished() &&
+     current_time_interval + 1 < n_time_intervals) ?
+      final_times[current_time_interval + 1] :
+      final_time;
+  const double remaining = end_of_next_step_interval - next_step_start;
+
   // BDF starting steps are not modified, even when time step adaptation is
   // enabled. Set the next time step depending on the current iteration number.
   if (!with_adaptive_timestep || is_starting_step() ||
@@ -588,9 +601,8 @@ void TimeHandler::set_next_timestep(const bool step_was_accepted)
       }
     }
 
-    // Make sure the last time step is the prescribed end time
-    if (current_time_interval == n_time_intervals - 1)
-      current_dt = std::min(current_dt, final_time - current_time);
+    // Make sure the last time step of each interval is its end time
+    current_dt = std::min(current_dt, remaining);
 
     return;
   }
@@ -630,10 +642,13 @@ void TimeHandler::set_next_timestep(const bool step_was_accepted)
 
     next_timestep = current_dt * filter_timestep_ratio(get_target_ratio());
 
-    // Make sure the last time step is the prescribed end time
-    // FIXME: adjust time step to match the end of the current subinterval
-    if (current_time_interval == n_time_intervals - 1)
-      next_timestep = std::min(next_timestep, final_time - current_time);
+    // Make sure the last time step of each interval is its end time. If the
+    // remaining time is less than one and a half time step, split it into two
+    // equal steps rather than leaving a tiny last step.
+    if (remaining <= next_timestep)
+      next_timestep = remaining;
+    else if (remaining < 1.5 * next_timestep)
+      next_timestep = 0.5 * remaining;
   }
   else
   {
@@ -657,8 +672,10 @@ void TimeHandler::set_next_timestep(const bool step_was_accepted)
     AssertThrow(next_timestep < current_dt, ExcInternalError());
   }
 
-  // Bound progression ratio and absolute time step
+  // Bound progression ratio and absolute time step, without passing the end
+  // of the interval
   next_timestep = clamp_timestep(current_dt, next_timestep, time_parameters);
+  next_timestep = std::min(next_timestep, remaining);
 
   // TODO: Do not account for required times right now, as this comes
   // with a plethora of corner cases to ensure we do not reach tiny time steps
