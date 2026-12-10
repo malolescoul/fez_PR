@@ -115,6 +115,16 @@ namespace Assembly
             "but computation of "
             "the required data was not enabled in the provided ScratchData."));
 
+      // Grad-div stabilization: the Jacobian has no mesh position variation.
+      const double gamma_grad_div = sd.grad_div_coefficient;
+      if constexpr (BaseType::with_moving_mesh)
+        AssertThrow(gamma_grad_div == 0. && !sd.conservative_tracer_transport,
+                    ExcMessage("Grad-div stabilization and conservative "
+                               "tracer transport are not implemented for "
+                               "moving meshes."));
+      // Conservative tracer transport adds phi div(u) to u . grad(phi)
+      const double conservative = sd.conservative_tracer_transport ? 1. : 0.;
+
       auto &local_rhs = copy_data.local_rhs(sd.active_fe_index);
 
       const double k                     = sd.laplace_beltrami ? 0. : 1.;
@@ -168,7 +178,7 @@ namespace Assembly
           rho * (dudt + grad_u * u_conv - body_force) + diffusive_flux +
           k * phi * grad_mu + source_u;
         const auto to_mult_by_phi_phi_i =
-          dphidt + u_conv * grad_phi + source_phi;
+          dphidt + u_conv * grad_phi + conservative * phi * div_u + source_phi;
         const auto to_mult_by_phi_mu_i =
           mu - sigma_tilde_over_eps * phi * (phi * phi - 1.) + source_mu;
 
@@ -220,6 +230,8 @@ namespace Assembly
             local_rhs_i -=
               phi_u[i] * to_mult_by_phi_u_i - div_phi_u[i] * p +
               2. * eta * scalar_product(sym_grad_phi_u[i], sym_grad_u);
+            // Grad-div stabilization, consistent with div(u) = source_p
+            local_rhs_i -= gamma_grad_div * (div_u - source_p) * div_phi_u[i];
             if (sd.laplace_beltrami)
               local_rhs_i -=
                 scalar_product(CHNSSurfaceTension::stress(
@@ -283,8 +295,10 @@ namespace Assembly
       auto &sd           = scratch_data;
       auto &local_matrix = copy_data.local_matrix(sd.active_fe_index);
 
-      const double bdf_c0                = sd.bdf_c0;
-      const double k                     = sd.laplace_beltrami ? 0. : 1.;
+      const double bdf_c0         = sd.bdf_c0;
+      const double gamma_grad_div = sd.grad_div_coefficient;
+      const double conservative   = sd.conservative_tracer_transport ? 1. : 0.;
+      const double k              = sd.laplace_beltrami ? 0. : 1.;
       const double sigma_tilde_over_eps  = sd.sigma_tilde / sd.epsilon;
       const double sigma_tilde_times_eps = sd.sigma_tilde * sd.epsilon;
 
@@ -600,7 +614,8 @@ namespace Assembly
                 (bdf_c0 * phi_u_j + grad_phi_u_j * u_conv + grad_u * phi_u_j) +
               sd.diffusive_flux_factor * grad_phi_u_j * phase_flux;
 
-          phi_u_j_x_grad_phi[j] = phi_u_j * grad_phi;
+          phi_u_j_x_grad_phi[j] =
+            phi_u_j * grad_phi + conservative * phi * div_phi_u[j];
 
           if constexpr (BaseType::with_stabilization)
           {
@@ -621,7 +636,7 @@ namespace Assembly
 
           if constexpr (BaseType::with_tracer_stabilization)
           {
-            strong_residual_tracer_variation[j] = phi_u_j * grad_phi;
+            strong_residual_tracer_variation[j] = phi_u_j_x_grad_phi[j];
             if (sd.variable_mobility)
               strong_residual_tracer_variation[j] -=
                 dM * sd.potential_laplacians[q] +
@@ -671,8 +686,9 @@ namespace Assembly
               sd.diffusive_flux_factor *
               (grad_u * (dM * grad_mu + dcorrection.flux));
 
-          to_mult_by_phi_phi_i[j] =
-            bdf_c0 * phi_phi[j] + u_conv * grad_phi_phi[j];
+          to_mult_by_phi_phi_i[j] = bdf_c0 * phi_phi[j] +
+                                    u_conv * grad_phi_phi[j] +
+                                    conservative * phi_phi[j] * div_u;
 
           if constexpr (BaseType::with_stabilization)
           {
@@ -705,9 +721,8 @@ namespace Assembly
 
           if constexpr (BaseType::with_tracer_stabilization)
           {
-            strong_residual_tracer_variation[j] = bdf_c0 * phi_phi[j] +
-                                                  u_conv * grad_phi_phi[j] -
-                                                  dcorrection.divergence;
+            strong_residual_tracer_variation[j] =
+              to_mult_by_phi_phi_i[j] - dcorrection.divergence;
             if (sd.variable_mobility)
               strong_residual_tracer_variation[j] -=
                 dM * sd.potential_laplacians[q] +
@@ -1065,7 +1080,8 @@ namespace Assembly
             {
               double local_matrix_ij =
                 phi_u_i * to_mult_by_phi_u_i_momentum[j] +
-                2. * eta * scalar_product(sym_grad_phi_u_i, sym_grad_phi_u[j]);
+                2. * eta * scalar_product(sym_grad_phi_u_i, sym_grad_phi_u[j]) +
+                gamma_grad_div * div_phi_u_i * div_phi_u[j];
               if (additional_flux)
                 local_matrix_ij += phi_u_i * additional_momentum_variation[j];
 
@@ -1227,8 +1243,10 @@ namespace Assembly
                 {
                   const unsigned int j = sd.velocity_node_dofs[b * dim + cj];
 
-                  double local_matrix_ij = rho_N_a_N_b * grad_u[ci][cj] +
-                                           eta * (grad_N_a[cj] * grad_N_b[ci]);
+                  double local_matrix_ij =
+                    rho_N_a_N_b * grad_u[ci][cj] +
+                    eta * (grad_N_a[cj] * grad_N_b[ci]) +
+                    gamma_grad_div * grad_N_a[ci] * grad_N_b[cj];
                   if (ci == cj)
                     local_matrix_ij += diagonal_ab;
                   if (additional_flux)

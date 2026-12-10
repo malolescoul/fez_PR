@@ -48,6 +48,8 @@ namespace CHNSEnergy
       s.present_velocity_divergence[q] * s.present_velocity_divergence[q];
     v[I::PhaseOvershootVolume] = std::abs(phi) > 1. ? 1. : 0.;
     v[I::DensityExtensionL1]   = std::abs(v[I::PositiveMass] - affine_rho);
+    // Source of the phase integral in the advective tracer transport
+    v[I::PhaseDivergence] = phi * s.present_velocity_divergence[q];
     const unsigned int phase_offset =
       phi >= 0. ? I::Phase0Kinetic : I::Phase1Kinetic;
     for (unsigned int k = 0; k < 4; ++k)

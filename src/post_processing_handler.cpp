@@ -586,6 +586,7 @@ void PostProcessingHandler<dim>::process_chns_energy(
           add("divergence_l2", std::sqrt(v[I::DivergenceSquared]));
           add("phase_overshoot_volume", v[I::PhaseOvershootVolume]);
           add("density_extension_l1", v[I::DensityExtensionL1]);
+          add("phase_divergence", v[I::PhaseDivergence]);
         }
         if (k == 1 || k == 2)
         {

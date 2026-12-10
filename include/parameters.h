@@ -971,6 +971,10 @@ namespace Parameters
     // Navier-Stokes systems
     bool enable_tracer_supg;
 
+    // Grad-div stabilization coefficient gamma (Pa.s) of the term
+    // gamma * (div u, div v) in the momentum equation. Zero disables it.
+    double grad_div_coefficient;
+
     void declare_parameters(ParameterHandler &prm);
     void read_parameters(ParameterHandler &prm);
   };
@@ -1004,11 +1008,15 @@ namespace Parameters
     // Exponent m of the Laplace-Beltrami weight f_m(phi) |grad(phi)|,
     // f_m = (1 - phi^2)^m / int_{-1}^{1} (1 - phi^2)^m.
     unsigned int laplace_beltrami_weight_exponent = 0;
-    double       surface_tension;
-    double       epsilon_interface;
-    bool         with_tracer_limiter;
-    bool         enable_profile_correction   = false;
-    double       profile_correction_strength = 0.6;
+    // Transport the tracer in conservative form div(phi u) instead of
+    // u . grad(phi), so that the phase integral is conserved exactly when the
+    // discrete velocity is not pointwise divergence free.
+    bool   conservative_tracer_transport = false;
+    double surface_tension;
+    double epsilon_interface;
+    bool   with_tracer_limiter;
+    bool   enable_profile_correction   = false;
+    double profile_correction_strength = 0.6;
     // Direction of the correction flux from the previous time step.
     bool profile_correction_frozen_normal = false;
     // Local scaling of the strength by the normal strain of the flow.

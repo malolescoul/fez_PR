@@ -1990,7 +1990,11 @@ namespace NavierStokesScratch
     bool laplace_beltrami = false;
     // Exponent m of the Laplace-Beltrami weight (1 - phi^2)^m |grad(phi)|.
     unsigned int laplace_beltrami_weight_exponent = 0;
-    double       diffusive_flux_factor;
+    // Grad-div stabilization coefficient gamma (Pa.s), zero if disabled.
+    double grad_div_coefficient = 0.;
+    // Tracer transported in conservative form div(phi u).
+    bool   conservative_tracer_transport = false;
+    double diffusive_flux_factor;
     // Enlarged (psi) Helmholtz length scale squared (L^2, L = width factor *
     // epsilon) and the raw mu-correction factor. Only set when enlarged.
     double         psi_length_scale_sq;

@@ -57,8 +57,11 @@ namespace CHNSEnergy
     auto a = s.present_velocity_values[q];
     if constexpr (Scratch::enable_pseudo_solid)
       a -= s.present_mesh_velocity_values[q];
-    return s.tracer_time_derivatives[q] + a * s.tracer_gradients[q] -
-           s.get_phase_diffusion(q) + s.source_term_tracer[q];
+    double R = s.tracer_time_derivatives[q] + a * s.tracer_gradients[q] -
+               s.get_phase_diffusion(q) + s.source_term_tracer[q];
+    if (s.conservative_tracer_transport)
+      R += s.tracer_values[q] * s.present_velocity_divergence[q];
+    return R;
   }
 
   /** Domain integrals. Powers are signed contributions on the left of the
@@ -91,6 +94,7 @@ namespace CHNSEnergy
       DivergenceSquared,
       PhaseOvershootVolume,
       DensityExtensionL1,
+      PhaseDivergence,
       Phase0Kinetic,
       Phase0Bulk,
       Phase0Gradient,

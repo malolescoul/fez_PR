@@ -434,6 +434,8 @@ namespace NavierStokesScratch
                        Parameters::CahnHilliard<
                          dim>::SurfaceTensionRepresentation::laplace_beltrami;
     laplace_beltrami_weight_exponent = ch.laplace_beltrami_weight_exponent;
+    conservative_tracer_transport    = ch.conservative_tracer_transport;
+    grad_div_coefficient             = param.stabilization.grad_div_coefficient;
     diffusive_flux_factor            = 0.5 * (density1 - density0);
     using MobilityModel = typename Parameters::CahnHilliard<dim>::MobilityModel;
     variable_mobility   = ch.mobility_model != MobilityModel::constant;

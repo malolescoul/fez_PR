@@ -1882,6 +1882,13 @@ namespace Parameters
                         "Enable SUPG stabilization for the tracer equation in "
                         "the Cahn-Hilliard "
                         "Navier-Stokes equations.");
+      prm.declare_entry("grad-div coefficient",
+                        "0",
+                        Patterns::Double(0.),
+                        "Coefficient gamma (Pa.s) of the grad-div "
+                        "stabilization gamma * (div u, div v) added to the "
+                        "momentum equation of the Cahn-Hilliard Navier-Stokes "
+                        "solver. Zero disables it.");
     }
     prm.leave_subsection();
   }
@@ -1890,8 +1897,9 @@ namespace Parameters
   {
     prm.enter_subsection("Stabilization");
     {
-      enable_supg        = prm.get_bool("enable supg");
-      enable_tracer_supg = prm.get_bool("enable tracer supg");
+      enable_supg          = prm.get_bool("enable supg");
+      enable_tracer_supg   = prm.get_bool("enable tracer supg");
+      grad_div_coefficient = prm.get_double("grad-div coefficient");
     }
     prm.leave_subsection();
   }
@@ -1954,6 +1962,14 @@ namespace Parameters
         "normalized to integrate to 1 across the interface: 0 is the linear "
         "weight |grad(phi)|/2, 1 equals the quadratic weight on the tanh "
         "profile and concentrates the force near phi = 0.");
+      prm.declare_entry(
+        "conservative tracer transport",
+        "false",
+        Patterns::Bool(),
+        "Transport the tracer in conservative form div(phi u) instead of "
+        "u . grad(phi): the phase integral is then conserved exactly even "
+        "when the discrete velocity is not pointwise divergence free. Fixed "
+        "meshes only.");
       prm.declare_entry("surface tension",
                         "1.",
                         Patterns::Double(),
@@ -2119,6 +2135,8 @@ namespace Parameters
           SurfaceTensionRepresentation::korteweg;
       laplace_beltrami_weight_exponent =
         prm.get_integer("laplace beltrami weight exponent");
+      conservative_tracer_transport =
+        prm.get_bool("conservative tracer transport");
       surface_tension     = prm.get_double("surface tension");
       epsilon_interface   = prm.get_double("interface thickness");
       with_tracer_limiter = prm.get_bool("enable tracer limiter");
