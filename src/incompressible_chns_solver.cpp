@@ -3,6 +3,7 @@
 #include <chns_energy_diagnostics.h>
 #include <compare_matrix.h>
 #include <deal.II/base/multithread_info.h>
+#include <deal.II/base/quadrature_lib.h>
 #include <deal.II/base/work_stream.h>
 #include <deal.II/dofs/dof_renumbering.h>
 #include <deal.II/dofs/dof_tools.h>
@@ -561,6 +562,79 @@ CHNSSolver<dim, with_moving_mesh, with_enlarged>::compute_tracer_integral()
       integral += values[q] * fe_values.JxW(q);
   }
   return Utilities::MPI::sum(integral, this->mpi_communicator);
+}
+
+template <int dim, bool with_moving_mesh, bool with_enlarged>
+void CHNSSolver<dim, with_moving_mesh, with_enlarged>::
+  check_interface_resolution() const
+{
+  const auto  &metric    = this->param.mesh.adaptation.metric;
+  const double size      = metric.interface_normal_size;
+  const double tolerance = metric.interface_resolution_tolerance;
+
+  // One point per cell, at its centre, for the interface normal. The extent
+  // is measured on the vertices of the reference (non-moving) configuration.
+  const Quadrature<dim> centre = this->param.finite_elements.use_quads ?
+                                   Quadrature<dim>(QGauss<dim>(1)) :
+                                   Quadrature<dim>(QGaussSimplex<dim>(1));
+  FEValues<dim> values(*this->moving_mapping, *fe, centre, update_gradients);
+  const FEValuesExtractors::Scalar     tracer(this->ordering->phi_lower);
+  std::vector<Tensor<1, dim>>          gradient(1);
+  std::vector<types::global_dof_index> dofs(fe->n_dofs_per_cell());
+
+  double       worst = 0.;
+  Point<dim>   worst_location;
+  unsigned int n_cut = 0, n_above = 0;
+  for (const auto &cell : this->dof_handler->active_cell_iterators())
+    if (cell->is_locally_owned())
+    {
+      cell->get_dof_indices(dofs);
+      double lowest = std::numeric_limits<double>::max(), highest = -lowest;
+      for (unsigned int i = 0; i < dofs.size(); ++i)
+        if (fe->system_to_component_index(i).first == this->ordering->phi_lower)
+        {
+          const double phi = (*this->present_solution)[dofs[i]];
+          lowest           = std::min(lowest, phi);
+          highest          = std::max(highest, phi);
+        }
+      if (!(lowest < 0. && highest > 0.))
+        continue;
+      ++n_cut;
+
+      values.reinit(cell);
+      values[tracer].get_function_gradients(*this->present_solution, gradient);
+      const double norm = gradient[0].norm();
+      if (norm == 0.)
+        continue;
+      const Tensor<1, dim> normal = gradient[0] / norm;
+      double               a = std::numeric_limits<double>::max(), b = -a;
+      for (const auto v : cell->vertex_indices())
+      {
+        const double s = cell->vertex(v) * normal;
+        a              = std::min(a, s);
+        b              = std::max(b, s);
+      }
+      const double ratio = (b - a) / size;
+      if (ratio > tolerance)
+        ++n_above;
+      if (ratio > worst)
+      {
+        worst          = ratio;
+        worst_location = cell->center();
+      }
+    }
+
+  const auto &comm  = this->mpi_communicator;
+  const auto  stats = Utilities::MPI::min_max_avg(worst, comm);
+  worst_location =
+    Utilities::MPI::broadcast(comm, worst_location, stats.max_index);
+  n_cut   = Utilities::MPI::sum(n_cut, comm);
+  n_above = Utilities::MPI::sum(n_above, comm);
+  this->pcout << (n_above > 0 ? "WARNING: interface" : "Interface")
+              << " resolution: " << n_cut
+              << " cut cells, largest normal extent / size = " << stats.max
+              << " at (" << worst_location << "), " << n_above
+              << " cut cells above " << tolerance << std::endl;
 }
 
 template <int dim, bool with_moving_mesh, bool with_enlarged>
@@ -1140,6 +1214,11 @@ void CHNSSolver<dim, with_moving_mesh, with_enlarged>::
 {
   TimerOutput::Scope t(this->computing_timer, "Compute multiphase indicators");
   const auto        &pp = this->param.postprocessing;
+  {
+    const auto &metric = this->param.mesh.adaptation.metric;
+    if (metric.use_prescribed_meshes && metric.interface_normal_size > 0.)
+      check_interface_resolution();
+  }
   this->postproc_handler->compute_surface_tension_force(*this->dof_handler,
                                                         *this->moving_mapping,
                                                         *this->quadrature,

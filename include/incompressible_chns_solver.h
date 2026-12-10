@@ -150,6 +150,15 @@ public:
   // Integral of the tracer over the domain.
   double compute_tracer_integral() const;
 
+  /**
+   * With prescribed meshes, check that the interface stays in the refined
+   * band: for each cell crossed by phi = 0, the extent of its vertices along
+   * the normal grad(phi)/|grad(phi)| at the cell centre, divided by the
+   * prescribed interface normal size. Prints the largest ratio, where it is,
+   * and the number of cut cells above the tolerance.
+   */
+  void check_interface_resolution() const;
+
 protected:
   virtual std::vector<std::pair<std::string, unsigned int>>
   get_additional_variables_description() const override

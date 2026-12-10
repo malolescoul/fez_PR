@@ -334,7 +334,7 @@ bool GenericSolver<VectorType>::should_adapt_mesh_at_end_of_intervals(
   const TimeHandler &time_handler) const
 {
   if (mesh_param.adaptation.with_metric_based_adaptation())
-    return true;
+    return !mesh_param.adaptation.metric.use_prescribed_meshes;
   else if (mesh_param.adaptation.with_tree_based_adaptation())
     if (time_handler.is_steady())
       if (mms_param.enable &&
@@ -457,6 +457,9 @@ bool GenericSolver<VectorType>::should_compute_riemannian_metric(
   if (param.metrics.always_compute)
     return true;
 
+  if (mesh_param.adaptation.metric.use_prescribed_meshes)
+    return false;
+
   if (mesh_param.adaptation.with_metric_based_adaptation())
   {
     // For unsteady simulations, compute recovery and metric even for the
@@ -481,7 +484,10 @@ bool GenericSolver<VectorType>::should_scale_and_grade_riemannian_metric(
   const ParameterReader<dim> &param,
   const TimeHandler & /*time_handler*/) const
 {
-  if (param.with_metric_based_adaptation() || param.metrics.always_compute)
+  if (param.metrics.always_compute)
+    return true;
+  if (param.with_metric_based_adaptation() &&
+      !param.mesh.adaptation.metric.use_prescribed_meshes)
     return true;
   return false;
 }

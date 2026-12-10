@@ -186,6 +186,27 @@ namespace Parameters
                             Patterns::Integer(1),
                             "Number of time sub-intervals for the transient "
                             "fixed point method");
+          prm.declare_entry(
+            "use prescribed meshes",
+            "false",
+            Patterns::Bool(),
+            "Read the mesh of each time interval i from <output "
+            "dir><adaptation "
+            "directory><adapted meshes extension>_i.msh from the start, and "
+            "neither compute a metric nor remesh");
+          prm.declare_entry(
+            "interface normal size",
+            "0",
+            Patterns::Double(0.),
+            "Prescribed meshes: normal size of the interface band. If > 0, "
+            "the extent along the interface normal of the cells crossed by "
+            "the interface is checked against this size at each time step");
+          prm.declare_entry("interface resolution tolerance",
+                            "2",
+                            Patterns::Double(1.),
+                            "Prescribed meshes: largest accepted ratio between "
+                            "the normal extent of a cell crossed by the "
+                            "interface and the interface normal size");
           prm.enter_subsection("Fixed point updates");
           {
             DECLARE_VERBOSITY_PARAM(prm, "verbose");
@@ -323,6 +344,12 @@ namespace Parameters
             prm.get_integer("mmg verbosity level");
           adaptation.metric.n_time_intervals =
             prm.get_integer("n time intervals");
+          adaptation.metric.use_prescribed_meshes =
+            prm.get_bool("use prescribed meshes");
+          adaptation.metric.interface_normal_size =
+            prm.get_double("interface normal size");
+          adaptation.metric.interface_resolution_tolerance =
+            prm.get_double("interface resolution tolerance");
           prm.enter_subsection("Fixed point updates");
           {
             auto &fpu = adaptation.metric.fixed_point_updates;

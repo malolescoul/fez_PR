@@ -197,6 +197,11 @@ public:
   /**
    * Clear the data for each subinterval.
    */
+  /**
+   * Release the mesh, dofs, solutions and metric of a time interval.
+   */
+  void clear_interval(const unsigned int interval_index);
+
   void clear();
 
   /**

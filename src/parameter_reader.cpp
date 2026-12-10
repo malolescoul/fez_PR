@@ -169,7 +169,9 @@ void ParameterReader<dim>::check_parameters() const
     }
   }
 
-  if (mesh.adaptation.with_metric_based_adaptation() || metrics.always_compute)
+  if ((mesh.adaptation.with_metric_based_adaptation() &&
+       !mesh.adaptation.metric.use_prescribed_meshes) ||
+      metrics.always_compute)
     AssertThrow(
       bc_data.n_metric_fields > 0,
       ExcMessage(

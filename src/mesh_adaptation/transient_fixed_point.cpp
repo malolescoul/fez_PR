@@ -187,7 +187,8 @@ std::string TransientFixedPointData<dim>::get_meshfile_name(
   // If this is the first fixed-point iteration, the input mesh file is the
   // initial mesh for all intervals. Otherwise, read the last adapted mesh for
   // this interval.
-  if (fixed_point_iteration == 0)
+  if (fixed_point_iteration == 0 &&
+      !param.mesh.adaptation.metric.use_prescribed_meshes)
     return param.mesh.filename;
 
   AssertIndexRange(interval_index, n_time_intervals);
@@ -355,7 +356,12 @@ void TransientFixedPointData<dim>::do_solution_transfer(
     const auto transferred_solution = VectorTools::point_values<n_components>(
       mapping, dh_prev, solution_prev, evaluation_points, cache);
 
-    Assert(cache.all_points_found(), ExcInternalError());
+    // A point outside the previous mesh would silently get a zero value (for
+    // instance, a curved boundary discretized differently on both meshes).
+    AssertThrow(cache.all_points_found(),
+                ExcMessage("Solution transfer between time intervals: some "
+                           "support points of the new mesh lie outside the "
+                           "mesh of the previous interval."));
 
     for (unsigned int i = 0; i < n_pts; ++i)
     {
@@ -930,6 +936,18 @@ void TransientFixedPointData<dim>::adapt_mesh_with_dealii_routines(
 #else
   AssertThrow(false, ExcDealiiNeedsP4EST());
 #endif
+}
+
+template <int dim>
+void TransientFixedPointData<dim>::clear_interval(
+  const unsigned int interval_index)
+{
+  AssertIndexRange(interval_index, n_time_intervals);
+  present_solutions[interval_index]->clear();
+  previous_solutions[interval_index]->clear();
+  metrics_for_adaptation[interval_index]->clear();
+  dof_handlers[interval_index]->clear();
+  triangulations[interval_index]->clear();
 }
 
 template <int dim>

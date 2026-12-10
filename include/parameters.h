@@ -169,6 +169,24 @@ namespace Parameters
 
         unsigned int n_time_intervals;
 
+        /**
+         * Read the mesh of each time interval from the adaptation directory
+         * from the first fixed-point iteration on, and neither compute a
+         * metric nor remesh: the meshes are prepared beforehand. The mesh of
+         * an interval is released once the solution is transferred to the
+         * next one.
+         */
+        bool use_prescribed_meshes = false;
+
+        /**
+         * For prescribed meshes, normal size of the interface band, used to
+         * check that the interface stays in the band (0: no check), and the
+         * tolerance on the ratio between the cell extent along the interface
+         * normal and this size.
+         */
+        double interface_normal_size          = 0.;
+        double interface_resolution_tolerance = 2.;
+
         bool is_last_fixed_point_iteration() const
         {
           return current_fixed_point_iteration == n_fixed_point - 1;
