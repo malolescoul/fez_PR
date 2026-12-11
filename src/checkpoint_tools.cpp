@@ -99,6 +99,7 @@ namespace
 
   const std::string info_filename   = "info.txt";
   const std::string n_processes_key = "number of MPI processes = ";
+  const std::string time_key        = "time = ";
 } // namespace
 
 namespace CheckpointTools
@@ -242,7 +243,7 @@ namespace CheckpointTools
       [&]() {
         std::ofstream file(directory + info_filename);
         file << "time step = " << time_step << std::endl
-             << "time = " << std::setprecision(17) << time << std::endl
+             << time_key << std::setprecision(17) << time << std::endl
              << n_processes_key << Utilities::MPI::n_mpi_processes(comm)
              << std::endl;
         AssertThrow(file,
@@ -288,5 +289,30 @@ namespace CheckpointTools
                       ". Restart with the same number of processes."));
       },
       "Checking the checkpoint information");
+  }
+
+  double read_checkpoint_time(const std::string &directory, const MPI_Comm comm)
+  {
+    double time       = 0.;
+    bool   found_time = false;
+    call_on_root_and_share_errors(
+      comm,
+      [&]() {
+        std::ifstream file(directory + info_filename);
+        AssertThrow(file,
+                    ExcMessage("Could not read the file " + directory +
+                               info_filename + "."));
+        for (std::string line; std::getline(file, line);)
+          if (line.compare(0, time_key.size(), time_key) == 0)
+          {
+            time       = std::stod(line.substr(time_key.size()));
+            found_time = true;
+          }
+        AssertThrow(found_time,
+                    ExcMessage("The time is missing in " + directory +
+                               info_filename + "."));
+      },
+      "Reading the checkpoint time");
+    return Utilities::MPI::broadcast(comm, time, 0);
   }
 } // namespace CheckpointTools

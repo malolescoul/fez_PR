@@ -298,7 +298,7 @@ void NavierStokesSolver<dim, with_moving_mesh>::run_time_subinterval(
    * vectors. If restarting, setup_dofs() is called in the restart() function,
    * after loading the mesh.
    */
-  if (!param.checkpoint_restart.restart)
+  if (!restarting_interval)
   {
     if (should_create_triangulation())
       MeshTools::read_mesh(*triangulation, param);
@@ -324,7 +324,7 @@ void NavierStokesSolver<dim, with_moving_mesh>::run_time_subinterval(
    * the checkpoint.
    */
   if (!time_handler.is_steady() && param.with_tree_based_adaptation() &&
-      !param.checkpoint_restart.restart)
+      !restarting_interval)
   {
     prefix_data.is_prerefinement_step = true;
     for (unsigned int step = 0;
@@ -340,10 +340,10 @@ void NavierStokesSolver<dim, with_moving_mesh>::run_time_subinterval(
     prefix_data.is_prerefinement_step = false;
   }
 
-  if (param.checkpoint_restart.restart)
+  if (restarting_interval)
     apply_solver_specific_restart_changes();
 
-  if (!param.checkpoint_restart.restart)
+  if (!restarting_interval)
   {
     if (interval_index == 0)
       set_initial_conditions();
@@ -379,7 +379,7 @@ void NavierStokesSolver<dim, with_moving_mesh>::run_time_subinterval(
   // solution was already postprocessed before writing the checkpoint, and is
   // not postprocessed again, as in an uninterrupted simulation. Only the
   // errors, which are not checkpointed, are computed again.
-  if (time_handler.continues_checkpointed_simulation())
+  if (restarting_interval && time_handler.continues_checkpointed_simulation())
   {
     if (should_compute_errors(time_handler))
       compute_errors();
@@ -468,8 +468,15 @@ void NavierStokesSolver<dim, with_moving_mesh>::run()
   reset();
   initialize();
 
-  for (unsigned int i = 0; i < param.time_integration.n_time_intervals; ++i)
+  const unsigned int first_interval = first_time_interval();
+  for (unsigned int i = first_interval;
+       i < param.time_integration.n_time_intervals;
+       ++i)
+  {
+    restarting_interval =
+      param.checkpoint_restart.restart && i == first_interval;
     run_time_subinterval(i);
+  }
 
   finalize();
 
@@ -546,7 +553,7 @@ void NavierStokesSolver<dim, with_moving_mesh>::setup_mappings()
     // because this is the one to modify when computing finite differences.
     // If the solution was restarted, the evaluation point already stores
     // the current solution, so don't overwrite it.
-    if (!param.checkpoint_restart.restart)
+    if (!restarting_interval)
     {
       VectorTools::get_position_vector(*fixed_mapping,
                                        *dof_handler,
@@ -1648,6 +1655,27 @@ void NavierStokesSolver<dim, with_moving_mesh>::checkpoint()
     time_step,
     checkpoint_param.n_checkpoints_to_keep,
     mpi_communicator);
+}
+
+template <int dim, bool with_moving_mesh>
+unsigned int
+NavierStokesSolver<dim, with_moving_mesh>::first_time_interval() const
+{
+  if (!param.checkpoint_restart.restart ||
+      param.time_integration.n_time_intervals == 1)
+    return 0;
+
+  // The checkpoint was written on the mesh of the subinterval containing its
+  // time. If this time is the end of a subinterval, the simulation restarts on
+  // that subinterval, which then ends immediately, and the solution is
+  // transferred to the next one as in an uninterrupted simulation.
+  const std::string directory = CheckpointTools::find_restart_directory(
+    param.output.output_dir,
+    param.checkpoint_restart.prefix,
+    param.checkpoint_restart.restart_from,
+    mpi_communicator);
+  return time_handler.find_time_interval(
+    CheckpointTools::read_checkpoint_time(directory, mpi_communicator));
 }
 
 template <int dim, bool with_moving_mesh>

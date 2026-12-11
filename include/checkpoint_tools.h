@@ -91,6 +91,14 @@ namespace CheckpointTools
   void check_checkpoint_info(const std::string &directory,
                              const MPI_Comm     comm,
                              const bool         same_n_processes = true);
+
+  /**
+   * Return the simulation time stored in the file info.txt of the checkpoint
+   * @p directory, read on the root process and shared with all processes of
+   * @p comm.
+   */
+  double read_checkpoint_time(const std::string &directory,
+                              const MPI_Comm     comm);
 } // namespace CheckpointTools
 
 #endif

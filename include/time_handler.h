@@ -43,6 +43,13 @@ public:
   void set_time_interval(const unsigned int interval_index);
 
   /**
+   * Return the index of the time subinterval containing @p time. A time
+   * equal to the final time of a subinterval, up to the tolerance of
+   * is_finished(), belongs to that subinterval.
+   */
+  unsigned int find_time_interval(const double time) const;
+
+  /**
    * Validate the parameters depending on the derived solver using this object.
    * This prevents for instance using CFL as a time step adaptation criterion
    * with solvers that do not have the fluid velocity as a variable.

@@ -551,6 +551,12 @@ public:
   void restart();
 
   /**
+   * Index of the first time subinterval to solve: 0, or when restarting, the
+   * subinterval containing the time of the checkpoint.
+   */
+  unsigned int first_time_interval() const;
+
+  /**
    * Save the present and previous solution vectors to an archive. Only the
    * state owned by this class is serialized here: checkpoint() and restart()
    * combine it with the triangulation and the time and postprocessing
@@ -667,6 +673,10 @@ protected:
   std::unique_ptr<Quadrature<dim - 1>> error_face_quadrature;
 
   TimeHandler time_handler;
+
+  // True while solving the time subinterval restarted from a checkpoint. The
+  // next subintervals read their mesh and receive the transferred solution.
+  bool restarting_interval = false;
 
   TransientFixedPointData<dim> transient_fixed_point_data;
 

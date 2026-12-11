@@ -108,6 +108,17 @@ void TimeHandler::set_time_interval(const unsigned int interval_index)
   current_time_interval = interval_index;
 }
 
+unsigned int TimeHandler::find_time_interval(const double time) const
+{
+  for (unsigned int i = 0; i < n_time_intervals; ++i)
+    if (time <= final_times[i] + 1e-10)
+      return i;
+  AssertThrow(false,
+              ExcMessage("The time " + std::to_string(time) +
+                         " is after the final time of the simulation."));
+  return n_time_intervals - 1;
+}
+
 void TimeHandler::validate_parameters(const ComponentOrdering &ordering) const
 {
   // Safety checks depending on the solver
@@ -802,8 +813,11 @@ void TimeHandler::update_parameters_after_restart(
 
   time_iteration_at_last_restart = current_time_iteration;
 
-  // Update time step and final time, then update BDF coefficients
-  final_time = new_parameters.t_end;
+  // Update time step and final time, then update BDF coefficients. With time
+  // subintervals, the final time is the end of the current subinterval, set
+  // in set_time_interval() before restarting.
+  final_time = n_time_intervals > 1 ? final_times[current_time_interval] :
+                                      new_parameters.t_end;
 
   // If time step adaptation is enabled, keep the predicted time step
   // stored in the checkpointed data. Otherwise, use the new dt.
